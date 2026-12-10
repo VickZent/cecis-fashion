@@ -40,6 +40,16 @@ function load() {
   const D2 = defaults();
   S.owned = Object.assign(D2.owned, S.owned || {}); S.owned.decor = Object.assign(defaults().owned.decor, S.owned.decor || {});
   S.decor = Object.assign(D2.decor, S.decor || {}); S.kits = S.kits || {};
+  paintMe(S.me);
+}
+// Partidas anteriores: la estilista dibujada pasa al rostro pintado más parecido (se conserva su maquillaje, ropa y accesorios)
+function paintMe(me) {
+  if (!me || me.art || typeof CAST === 'undefined') return;
+  const ids = Object.keys(CAST); if (!ids.length) return;
+  const id = ids.reduce((b, i) => Math.abs(CAST[i].skin - me.skin) < Math.abs(CAST[b].skin - me.skin) ? i : b, ids[0]), c = CAST[id];
+  me.art = id; me.skin = c.skin; me.eye = c.eye;
+  me.hair = { style: 'liso', len: me.hair && me.hair.len >= 2 && c.long ? me.hair.len : 1, color: c.hair };
+  me.brows = Object.assign({ shape: 'natural', fill: .5 }, me.brows || {}, { color: c.brow, strays: [] });
 }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { } }
 

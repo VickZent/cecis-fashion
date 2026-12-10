@@ -36,7 +36,7 @@ function goTitle() {
 
 /* ---------- mi estilo ---------- */
 function goCreator(first) {
-  const me = S.me; let tab = 'skin';
+  paintMe(S.me); const me = S.me; let tab = me.art ? 'face' : 'skin';
   const el = showScreen('page creator', `<div class="page-head"><h2>${first ? 'Crea a tu estilista' : 'Mi estilo'}</h2><button class="btn primary" id="cr-ok">${first ? 'Abrir mi salón' : 'Guardar'}</button></div>
     <div class="namefield"><input id="cr-name" maxlength="16" value="${esc(S.name)}" aria-label="Nombre de tu estilista" placeholder="Tu nombre"></div>
     <div class="prev"><img id="cr-img" alt="Vista previa de tu estilista"><div class="charm" id="cr-ch"></div></div>
