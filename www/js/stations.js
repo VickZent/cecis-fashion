@@ -11,7 +11,7 @@ function glueSvg(v) {
 STEPS.skincare = sv => {
   const p = sv.p, out = [];
   out.push({
-    id: 'cleanse', t: 'Limpieza profunda', view: 'face', tool: 'esponja', clips: FACE_CLIPS, ph: 0,
+    id: 'cleanse', t: 'Limpieza profunda', view: 'face', tool: 'esponja', get clips() { return faceClips(); }, ph: 0,
     hint: 'Frota la esponja por todo el rostro para hacer espuma',
     tray() { return [{ note: this.done ? 'Piel limpia y fresca.' : this.ph ? 'Retira la espuma con el algodón hasta dejar la piel limpia.' : 'Cubre la cara de espuma. Los ojos y labios se protegen solos.' }]; },
     move(pt, last) {
@@ -27,7 +27,7 @@ STEPS.skincare = sv => {
     }
   });
   out.push({
-    id: 'mask', t: 'Mascarilla', view: 'face', tool: 'brocha', clips: FACE_CLIPS, ph: 0,
+    id: 'mask', t: 'Mascarilla', view: 'face', tool: 'brocha', get clips() { return faceClips(); }, ph: 0,
     hint: 'Elige una mascarilla y aplícala con la brocha',
     setup() { this.sel = this.sel || DATA.MASKS[0]; ST.setTool('brocha', this.sel.c); },
     tray() {
@@ -52,7 +52,7 @@ STEPS.skincare = sv => {
     }
   });
   if (p.circles) {
-    const spots = [[151, 254], [249, 254]];
+    const spots = [[146, 252], [254, 252]];
     out.push({
       id: 'patch', t: 'Parches para ojeras', view: 'face', tool: 'mano', hint: 'Toca debajo de cada ojo para colocar los parches',
       setup() { p.extras.patches = [0, 0]; ST.rings(spots); },
@@ -91,13 +91,13 @@ STEPS.imperf = sv => {
   const bl = imp.find(m => m.t === 'black');
   if (bl) out.push({
     id: 'black', t: 'Puntos negros', view: 'face', tool: 'mano', ph: 0, hint: 'Toca la nariz para colocar la banda limpiadora',
-    setup() { ST.rings([[200, 284]]); },
+    setup() { ST.rings([[200, 272]]); },
     tray() { return [{ note: ['Toca la nariz para poner la banda.', 'Esperando a que la banda se adhiera...', 'Desliza hacia arriba para retirarla de un jalón.', 'Poros limpios.'][this.ph] }]; },
     down(pt) {
       if (this.done) return;
       if (!this.ph && dist(pt, [200, 286]) < 42) {
         this.ph = 1; ST.clearRings(); p.extras.strip = 1; ST.part('ex'); SND.pop(); redrawTray();
-        ST.timer(1600, 'Adhiriendo', () => { this.ph = 2; hint('Desliza hacia arriba para retirar la banda'); redrawTray(); ST.rings([[200, 284]]); });
+        ST.timer(1600, 'Adhiriendo', () => { this.ph = 2; hint('Desliza hacia arriba para retirar la banda'); redrawTray(); ST.rings([[200, 272]]); });
       } else if (this.ph === 2 && dist(pt, [200, 286]) < 60) this.y0 = pt.y;
     },
     move(pt) {
@@ -124,7 +124,7 @@ STEPS.imperf = sv => {
     leave() { ST.clearRings(); }
   });
   out.push({
-    id: 'calm', t: 'Crema calmante', view: 'face', tool: 'crema', clips: FACE_CLIPS, hint: 'Aplica la crema para desinflamar la piel',
+    id: 'calm', t: 'Crema calmante', view: 'face', tool: 'crema', get clips() { return faceClips(); }, hint: 'Aplica la crema para desinflamar la piel',
     tray() { return [{ note: 'Cubre la piel con crema para borrar marcas y rojeces.' }]; },
     move(pt, last) {
       if (this.done) return; const PT = ST.paintC; PT.stroke(last, pt, { r: 24, color: '#fdf8fa', alpha: .38 }); SND.brush();
@@ -157,7 +157,7 @@ STEPS.brows = sv => {
   });
   out.push({
     id: 'bfill', t: 'Relleno y color', view: 'face', tool: 'pincel', hint: 'Rellena cada ceja con el pincel',
-    setup() { this.Z = this.Z || [{ x: 150, y: 204, r: 34, k: 4, v: 0 }, { x: 250, y: 204, r: 34, k: 4, v: 0 }]; this.f0 = this.f0 ?? (b.fill ?? .35); b.fillS = this.Z.map(z => this.f0 + z.v * (.95 - this.f0)); ST.setTool('pincel', ART.BROWC[b.color][1]); },
+    setup() { this.Z = this.Z || [{ x: 145, y: 196, r: 34, k: 4, v: 0 }, { x: 255, y: 196, r: 34, k: 4, v: 0 }]; this.f0 = this.f0 ?? (b.fill ?? .35); b.fillS = this.Z.map(z => this.f0 + z.v * (.95 - this.f0)); ST.setTool('pincel', ART.BROWC[b.color][1]); },
     tray() { return [{ label: 'Tono', kit: 'brows', items: DATA.BROW_COLORS.map(c => ({ id: c.id, n: ART.BROWC[c.id][0], sw: ART.BROWC[c.id][1], t: c.t, on: b.color === c.id })), pick: it => { b.color = it.id; ST.setTool('pincel', ART.BROWC[it.id][1]); ST.part('brows'); } }]; },
     move(pt, last) {
       if (this.done || !rub(this.Z, pt, last)) return;
@@ -170,7 +170,7 @@ STEPS.brows = sv => {
 };
 
 STEPS.lashes = sv => {
-  const p = sv.p, F = sv.flags, out = [], eyesAt = [[151, 238], [249, 238]];
+  const p = sv.p, F = sv.flags, out = [], eyesAt = [[146, 236], [254, 236]];
   p.lashSide = p.lashSide || [p.lashes || 'none', p.lashes || 'none'];
   out.push({
     id: 'lstyle', t: 'Elige las pestañas', view: 'face', hint: 'Escoge el estilo de extensiones',
@@ -178,7 +178,7 @@ STEPS.lashes = sv => {
   });
   out.push({
     id: 'glue', t: 'Adhesivo', view: 'face', tool: 'pegamento', hint: 'Pasa el adhesivo sobre la línea de cada párpado',
-    setup() { this.Z = this.Z || [{ x: 151, y: 238, r: 30, k: 3.5, v: 0 }, { x: 249, y: 238, r: 30, k: 3.5, v: 0 }]; ST.overlay(glueSvg(this.Z.map(z => z.v))); },
+    setup() { this.Z = this.Z || [{ x: 146, y: 236, r: 30, k: 3.5, v: 0 }, { x: 254, y: 236, r: 30, k: 3.5, v: 0 }]; ST.overlay(glueSvg(this.Z.map(z => z.v))); },
     tray() { return [{ note: 'Una capa fina de adhesivo a lo largo de la línea de pestañas.' }]; },
     move(pt, last) {
       if (this.done || !rub(this.Z, pt, last)) return; ST.overlay(glueSvg(this.Z.map(z => z.v))); SND.brush(); prog((this.Z[0].v + this.Z[1].v) / 2);

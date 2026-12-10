@@ -30,7 +30,7 @@ STEPS.makeup = sv => {
   });
   out.push({
     id: 'shadow', t: 'Sombras de ojos', view: 'face', tool: 'brocha', hint: 'Elige un tono y difumínalo sobre cada párpado',
-    setup() { this.Z = this.Z || [{ x: 151, y: 226, r: 28, k: 4, v: 0 }, { x: 249, y: 226, r: 28, k: 4, v: 0 }]; ST.setTool('brocha', mk.shadow ? mk.shadow.c : '#ead2da'); },
+    setup() { this.Z = this.Z || [{ x: 146, y: 224, r: 28, k: 4, v: 0 }, { x: 254, y: 224, r: 28, k: 4, v: 0 }]; ST.setTool('brocha', mk.shadow ? mk.shadow.c : '#ead2da'); },
     tray() { return [{ label: 'Sombras', kit: 'makeup', items: DATA.SHADOWS.map(s => ({ id: s.id, n: s.n, sw: s.c, glit: s.glitter, t: s.t, wanted: wants('shadow', s.fam), on: mk.shadow && mk.shadow.id === s.id })), pick: it => { const s = DATA.SHADOWS.find(x => x.id === it.id); mk.shadow = { id: s.id, c: s.c, fam: s.fam, glitter: s.glitter, v: this.Z.map(z => z.v) }; ST.setTool('brocha', s.c); ST.part('eyes'); } }]; },
     move(pt, last) {
       if (this.done) return; if (!mk.shadow) return needPick(); if (!rub(this.Z, pt, last)) return;
@@ -44,7 +44,7 @@ STEPS.makeup = sv => {
   });
   out.push({
     id: 'blush', t: 'Rubor e iluminador', view: 'face', tool: 'brocha', hint: 'Elige un rubor y aplícalo en las mejillas',
-    setup() { this.Z = this.Z || [{ x: 137, y: 290, r: 36, k: 4, v: 0 }, { x: 263, y: 290, r: 36, k: 4, v: 0 }]; if (mk.blush) ST.setTool('brocha', mk.blush.c); },
+    setup() { this.Z = this.Z || [{ x: 132, y: 288, r: 36, k: 4, v: 0 }, { x: 268, y: 288, r: 36, k: 4, v: 0 }]; if (mk.blush) ST.setTool('brocha', mk.blush.c); },
     tray() {
       const tog = (key, id, to) => { const fr = mk[key] || 0, v = fr ? 0 : to; mk[key] = v; tween(500, t => ST.set(id, fr + (v - fr) * t)); SND.sparkle(); };
       return [{ label: 'Rubor', kit: 'makeup', items: DATA.BLUSHES.map(b => ({ id: b.id, n: b.n, sw: b.c, t: b.t, on: mk.blush && mk.blush.id === b.id })), pick: it => { const b = DATA.BLUSHES.find(x => x.id === it.id); mk.blush = { id: b.id, c: b.c, v: this.Z.map(z => z.v) }; ST.setTool('brocha', b.c); ST.part('mk'); } },
@@ -58,7 +58,7 @@ STEPS.makeup = sv => {
   });
   out.push({
     id: 'lips', t: 'Labial', view: 'face', tool: 'labial', hint: 'Elige un labial y pinta los labios',
-    setup() { this.Z = this.Z || [{ x: 200, y: 344, r: 36, k: 3, v: 0 }]; ST.setTool('labial', mk.lip ? mk.lip.c : '#e0788f'); },
+    setup() { this.Z = this.Z || [{ x: 200, y: 334, r: 36, k: 3, v: 0 }]; ST.setTool('labial', mk.lip ? mk.lip.c : '#e0788f'); },
     tray() {
       return [{ label: 'Labiales', kit: 'makeup', items: DATA.LIPSTICKS.map(l => ({ id: l.id, n: l.n, sw: l.c, t: l.t, wanted: wants('lip', l.fam), on: mk.lip && mk.lip.id === l.id })), pick: it => { const l = DATA.LIPSTICKS.find(x => x.id === it.id); mk.lip = { id: l.id, c: l.c, fam: l.fam, sheer: l.sheer, metal: l.metal, v: this.Z[0].v }; ST.setTool('labial', l.c); ST.part('lips'); } },
       { label: 'Acabado', items: [{ id: 'mate', n: 'Mate', sw: '#c98a7a', on: !mk.gloss }, { id: 'gloss', n: 'Gloss', sw: 'linear-gradient(135deg,#fff,#f0b9b4)', on: !!mk.gloss }], pick: it => { mk.gloss = it.id === 'gloss'; ST.part('lips'); SND.tap(); } }];
@@ -66,7 +66,7 @@ STEPS.makeup = sv => {
     move(pt, last) {
       if (this.done) return; if (!mk.lip) return needPick(); if (!rub(this.Z, pt, last)) return;
       mk.lip.v = this.Z[0].v; ST.set('lipC', Math.min(1, mk.lip.v) * (mk.lip.sheer ? .45 : .96)); SND.brush(); prog(mk.lip.v);
-      if (mk.lip.v >= 1) { ST.part('lips'); ST.fx('sparkle', 200, 344, 8); SND.sparkle(); stepDone(); }
+      if (mk.lip.v >= 1) { ST.part('lips'); ST.fx('sparkle', 200, 334, 8); SND.sparkle(); stepDone(); }
     }
   });
   return out;
@@ -80,7 +80,7 @@ STEPS.hair = sv => {
   const p = sv.p, h = p.hair, out = [];
   out.push({
     id: 'dye', t: 'Tinte', view: 'open', tool: 'tinte', hint: 'Elige un color y pinta todo el cabello',
-    setup() { ST.paintC.setup([{ d: ART.hairPaintPath(p) }]); if (this.sel) ST.setTool('tinte', ART.HAIRC[this.sel][1]); },
+    setup() { ST.paintC.setup([{ d: ART.hairPaintPath(p), rule: p.art ? 'evenodd' : 'nonzero' }]); ST.paint.style.mixBlendMode = p.art ? 'color' : ''; if (this.sel) ST.setTool('tinte', ART.HAIRC[this.sel][1]); },
     tray() {
       const rows = [{ label: 'Color', kit: 'hair', items: DATA.HAIR_COLORS.map(c => ({ id: c.id, n: ART.HAIRC[c.id][0], sw: ART.HAIRC[c.id][1], t: c.t, wanted: wants('hairColor', c.id), on: this.sel === c.id })), pick: it => {
         if (this.done) { h.color = it.id; this.sel = it.id; ST.part('back', 'hair'); SND.sparkle(); return; }
@@ -97,9 +97,9 @@ STEPS.hair = sv => {
   });
   out.push({
     id: 'ext', t: 'Extensiones', view: 'open', opt: 1, hint: 'Elige el largo del cabello',
-    tray() { return [{ label: 'Largo', kit: 'hair', items: DATA.HAIR_LENS.map(l => ({ id: l.id, n: l.n, html: lenThumb(l.id), t: l.t, wanted: wants('hairLen', l.id), on: h.len === l.id })), pick: it => { h.len = it.id; ST.part('back', 'hair'); growHair(); SND.swish(); stepDone(); } }]; }
+    tray() { return [{ label: 'Largo', kit: 'hair', items: DATA.HAIR_LENS.filter(l => !p.art || l.id > 0).map(l => ({ id: l.id, n: l.n, html: lenThumb(l.id), t: l.t, wanted: wants('hairLen', l.id), on: h.len === l.id })), pick: it => { h.len = it.id; ST.part('back', 'hair'); growHair(); SND.swish(); stepDone(); } }]; }
   });
-  out.push({
+  if (!p.art) out.push({
     id: 'hstyle', t: 'Peinado', view: 'open', opt: 1, hint: 'Elige el peinado final',
     tray() { return [{ label: 'Peinado', kit: 'hair', items: DATA.HAIR_STYLES.map(s => ({ id: s.id, n: s.n, html: styleThumb(p, s.id), t: s.t, wanted: wants('hairStyle', s.id), on: h.style === s.id })), pick: it => { h.style = it.id; ST.part('back', 'hair'); growHair(); ST.fx('sparkle', 200, 120, 10); SND.swish(); stepDone(); } }]; }
   });

@@ -1,8 +1,8 @@
 'use strict';
 /* Ceci's Fashion - portada, salon, tienda, decoracion, locales, mi estilo y ajustes */
-const MODEL = { seed: 11, skin: 1, eye: 'cafe', hair: { style: 'ondas', len: 2, color: 'castOsc' }, brows: { shape: 'arqueada', color: 'castano', fill: .75 }, lashes: 'volumen',
+const MODEL = { art: 'c1', seed: 11, skin: 1, eye: 'cafe', hair: { style: 'liso', len: 1, color: 'caramelo' }, brows: { shape: 'arqueada', color: 'castano', fill: .75 }, lashes: 'volumen',
   mk: { blush: { c: '#ef8ea4', v: [.95, .95] }, lip: { c: '#e0788f', v: 1 }, shadow: { c: '#e39bb0', v: [.6, .6] }, hl: .6, gloss: true }, glow: .25, top: { id: 'toalla' }, acc: { neck: 'choker' } };
-const MANNEQ = { seed: 5, skin: 1, eye: 'cafe', hair: { style: 'chongo', len: 1, color: 'castOsc' }, brows: { shape: 'arqueada', color: 'oscuro', fill: .7 }, lashes: 'clasicas', mk: { lip: { c: '#d9707f', v: .9 }, blush: { c: '#ef8ea4', v: [.6, .6] } }, top: { id: 'tirantes', c: '#e8d6dc' }, acc: {} };
+const MANNEQ = { art: 'c1', seed: 5, skin: 1, eye: 'cafe', hair: { style: 'liso', len: 1, color: 'caramelo' }, brows: { shape: 'arqueada', color: 'oscuro', fill: .7 }, lashes: 'clasicas', mk: { lip: { c: '#d9707f', v: .9 }, blush: { c: '#ef8ea4', v: [.6, .6] } }, top: { id: 'tirantes', c: '#e8d6dc' }, acc: {} };
 const TH = new Map();
 function clothThumb(id) {
   const k = 'c' + id; if (TH.has(k)) return TH.get(k);
@@ -42,14 +42,19 @@ function goCreator(first) {
     <div class="prev"><img id="cr-img" alt="Vista previa de tu estilista"><div class="charm" id="cr-ch"></div></div>
     <div class="tray"><div id="cr-tr"></div></div>${first ? '' : navHtml('creator')}`);
   const upd = () => { $('#cr-img').src = ART.toURL(ART.portrait(me, { eyes: 'open', bg: 'studio' })); $('#cr-ch').innerHTML = `${IC('sparkle')}Carisma +${charisma(me)}% propinas`; };
-  const TABS = [['skin', 'Piel'], ['eye', 'Ojos'], ['style', 'Peinado'], ['len', 'Largo'], ['hc', 'Color'], ['lip', 'Labios'], ['sh', 'Sombra'], ['lash', 'Pestañas'], ['top', 'Ropa'], ['tc', 'Color ropa'], ['acc', 'Accesorios']];
+  const CASTON = typeof CAST !== 'undefined' && Object.keys(CAST).length > 0;
+  const TABS = () => (me.art ? [['face', 'Rostro'], ['len', 'Largo'], ['hc', 'Color']] : [...(CASTON ? [['face', 'Rostro']] : []), ['skin', 'Piel'], ['eye', 'Ojos'], ['style', 'Peinado'], ['len', 'Largo'], ['hc', 'Color']])
+    .concat([['lip', 'Labios'], ['sh', 'Sombra'], ['lash', 'Pestañas'], ['top', 'Ropa'], ['tc', 'Color ropa'], ['acc', 'Accesorios']]);
+  if (tab === 'skin' && me.art) tab = 'face';
   const rows = () => {
-    const R = [{ tabs: TABS, cur: tab, set: t => { tab = t; } }];
+    const R = [{ tabs: TABS(), cur: tab, set: t => { tab = t; } }];
     const row = (label, items, pickFn, kit) => R.push({ label, items, pick: pickFn, kit });
+    if (tab === 'face') row('Rostro', Object.keys(CAST).map(id => ({ id, n: ART.SKIN[CAST[id].skin].n, html: `<img src="${CAST[id].open.img}" alt="" style="object-fit:cover;object-position:50% 38%">`, on: me.art === id })), it => {
+      const c = CAST[it.id]; me.art = it.id; me.skin = c.skin; me.eye = c.eye; me.hair = { style: 'liso', len: c.long ? me.hair.len : 1, color: c.hair }; me.brows.color = c.brow; });
     if (tab === 'skin') row('Tono de piel', ART.SKIN.map((s, i) => ({ id: i, n: s.n, sw: s.b, on: me.skin === i })), it => { me.skin = it.id; });
     if (tab === 'eye') row('Color de ojos', Object.keys(ART.EYE).map(k => ({ id: k, n: ART.EYE[k][0], sw: `radial-gradient(#120c0b 30%,${ART.EYE[k][1]} 32%)`, on: me.eye === k })), it => { me.eye = it.id; });
     if (tab === 'style') row('Peinado', DATA.HAIR_STYLES.map(s => ({ id: s.id, n: s.n, html: styleThumb(me, s.id), on: me.hair.style === s.id })), it => { me.hair.style = it.id; });
-    if (tab === 'len') row('Largo', DATA.HAIR_LENS.map(l => ({ id: l.id, n: l.n, html: lenThumb(l.id), on: me.hair.len === l.id })), it => { me.hair.len = it.id; });
+    if (tab === 'len') row('Largo', DATA.HAIR_LENS.filter(l => !me.art || (l.id > 0 && (l.id < 2 || CAST[me.art].long))).map(l => ({ id: l.id, n: l.n, html: lenThumb(l.id), on: me.hair.len === l.id })), it => { me.hair.len = it.id; });
     if (tab === 'hc') row('Color de cabello', Object.keys(ART.HAIRC).map(k => ({ id: k, n: ART.HAIRC[k][0], sw: ART.HAIRC[k][1], on: me.hair.color === k })), it => { me.hair.color = it.id; });
     if (tab === 'lip') row('Labial', DATA.LIPSTICKS.map(l => ({ id: l.id, n: l.n, sw: l.c, t: l.t, on: me.mk.lip && me.mk.lip.c === l.c })), it => { const l = DATA.LIPSTICKS.find(x => x.id === it.id); me.mk.lip = { c: l.c, v: 1, sheer: l.sheer, metal: l.metal }; }, 'makeup');
     if (tab === 'sh') row('Sombra', [{ id: 'none', n: 'Sin sombra', html: IC('x'), on: !me.mk.shadow }, ...DATA.SHADOWS.map(s => ({ id: s.id, n: s.n, sw: s.c, t: s.t, on: me.mk.shadow && me.mk.shadow.c === s.c }))], it => { const s = DATA.SHADOWS.find(x => x.id === it.id); me.mk.shadow = s ? { c: s.c, glitter: s.glitter, v: [.85, .85] } : null; }, 'makeup');

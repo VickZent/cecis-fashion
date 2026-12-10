@@ -25,7 +25,7 @@ function tween(ms, fn, done) {
 /* ---------- estado ---------- */
 const SAVE_KEY = 'cecisFashion.v1';
 function defaultMe() {
-  return { seed: 7, skin: 2, eye: 'cafe', hair: { style: 'ondas', len: 2, color: 'caramelo' }, brows: { shape: 'arqueada', color: 'castano', fill: .65 }, lashes: 'clasicas',
+  return { art: 'c4', seed: 7, skin: 3, eye: 'avellana', hair: { style: 'liso', len: 1, color: 'castOsc' }, brows: { shape: 'arqueada', color: 'oscuro', fill: .65 }, lashes: 'clasicas',
     mk: { shadow: { c: '#e39bb0', v: [.85, .85] }, lip: { c: '#e0788f', v: 1 }, blush: { c: '#ef8ea4', v: [.75, .75] }, liner: 'fino', hl: .5 }, top: { id: 'tirantes', c: '#c93d6f' }, acc: { ear: 'perlas' }, glow: .15 };
 }
 function defaults() {
@@ -149,6 +149,13 @@ class Stage {
     if (view.mode === 'hand') {
       this.bg.style.display = this.base.style.display = 'none'; this.back.innerHTML = ''; this.renderHand(); return;
     }
+    AIA.setTowel(view.towel); this.paint.style.mixBlendMode = '';
+    const g = AIA.geo(p);
+    if (g) {
+      this.bg.style.display = this.base.style.display = 'none'; this.back.innerHTML = '';
+      this.dyn.innerHTML = `<g data-k="base">${AIA.base(g)}</g>` + Object.keys(PARTS).map(k => `<g data-k="${k}">${PARTS[k](p, this.P, view)}</g>`).join('');
+      return;
+    }
     this.bg.style.display = this.base.style.display = '';
     this.bg.src = ART.toURL(ART.bg(view.bg)); this.base.src = ART.toURL(ART.svgDoc(ART.bodyFace(p, this.P + 'b', { towel: view.towel })));
     this.back.innerHTML = view.towel ? '' : ART.hairBack(p, this.P + 'k');
@@ -156,9 +163,11 @@ class Stage {
   }
   renderHand(uv) { this.dyn.innerHTML = ART.hand(this.p, this.P, { uv }); }
   part(...ks) {
+    AIA.setTowel(this.v.towel); const g = AIA.geo(this.p);
+    if (g && (ks.includes('back') || ks.includes('hair'))) { const b = this.dyn.querySelector('[data-k="base"]'); if (b) b.innerHTML = AIA.base(g); ks = ks.filter(k => k !== 'back'); }
     ks.forEach(k => { if (k === 'back') { this.back.innerHTML = this.v.towel ? '' : ART.hairBack(this.p, this.P + 'k'); return; } const g = this.dyn.querySelector(`[data-k="${k}"]`); if (g) g.innerHTML = PARTS[k](this.p, this.P, this.v); });
   }
-  set(id, op) { const n = this.dyn.querySelector('#' + this.P + id); if (n) n.setAttribute('opacity', Math.round(op * 1000) / 1000); }
+  set(id, op) { this.dyn.querySelectorAll(`#${this.P + id}, [data-o="${this.P + id}"]`).forEach(n => n.setAttribute('opacity', Math.round(op * 1000) / 1000)); }
   pc(x, y) { return [x / 4 + '%', y / 5.2 + '%']; }
   fx(kind, x, y, n = 8) {
     const C = { sparkle: ['#ffffff', '#ffe9a8', '#ffd1e1'], pop: ['#fff3c4', '#f8c9c9', '#ffffff'], puff: ['#ffffff', '#f6eef1'], hair: ['#3a2a22'], laser: ['#7fe3ff', '#ffffff', '#c9f4ff'], dust: ['#f3e3d3', '#ffffff'] }[kind] || ['#fff'];
@@ -222,4 +231,4 @@ class Paint {
   clear() { this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.clearRect(0, 0, 600, 780); this.cv.style.opacity = ''; this.cv.style.transition = ''; }
   fadeOut(ms = 600, cb) { this.cv.style.transition = `opacity ${ms}ms`; this.cv.style.opacity = '0'; setTimeout(() => { this.clear(); cb && cb(); }, ms); }
 }
-const FACE_CLIPS = [{ d: ART.FACE + ' ' + ART.EYE_HOLES + ' ' + ART.LIP_HOLE, rule: 'evenodd' }, { d: ART.BELOW_TOWEL }];
+const faceClips = () => (typeof ST !== 'undefined' && ST.p && AIA.faceClip(ST.p)) || [{ d: ART.FACE + ' ' + ART.EYE_HOLES + ' ' + ART.LIP_HOLE, rule: 'evenodd' }, { d: ART.BELOW_TOWEL }];

@@ -1,10 +1,21 @@
 'use strict';
 /* Ceci's Fashion - clientas, pedidos y calificacion */
-const PIMPLE_SPOTS = [[150, 168], [236, 160], [128, 298], [272, 294], [146, 322], [256, 320], [204, 378], [176, 176], [226, 184], [112, 268], [290, 266], [190, 152]];
-const WART_SPOTS = [[122, 320], [278, 306], [172, 160], [236, 382], [262, 180]];
+const PIMPLE_SPOTS = [[150, 166], [240, 162], [126, 302], [274, 300], [142, 330], [258, 330], [206, 368], [176, 172], [226, 178], [110, 268], [290, 268], [192, 160]];
+const WART_SPOTS = [[118, 322], [282, 312], [170, 158], [228, 366], [262, 172]];
 const NAT_HAIR = ['negro', 'castOsc', 'castano', 'caramelo', 'rubio', 'pelirrojo'];
 
-function newPerson() {
+let lastArt = null;
+function newPerson(needLong) {
+  const ids = Object.keys(typeof CAST !== 'undefined' ? CAST : {}).filter(i => !needLong || CAST[i].long);
+  if (ids.length) {
+    const id = ids.length > 1 ? pick(ids.filter(i => i !== lastArt)) : ids[0], c = CAST[id]; lastArt = id;
+    return {
+      art: id, seed: ri(1, 99999), skin: c.skin, eye: c.eye,
+      hair: { style: 'liso', len: 1, color: c.hair }, brows: { shape: 'natural', color: c.brow, fill: rnd(.28, .36) },
+      lashes: 'none', mk: {}, extras: {}, top: { id: pick(['tirantes', 'cuello', 'hombros', 'strapless']), c: pick(DATA.CLOTH_COLORS) },
+      acc: Math.random() < .5 ? { ear: 'perlas' } : {}, nails: { shape: 'redonda', len: 0 }
+    };
+  }
   const hc = pick(NAT_HAIR);
   return {
     seed: ri(1, 99999), skin: ri(0, 7), eye: pick(Object.keys(ART.EYE)),
@@ -30,8 +41,9 @@ function makePrefs(svcs) {
   if (svcs.includes('brows') && Math.random() < .6) { const b = pick(avail(DATA.BROW_SHAPES, 'brows')); add('brows', 'brow', b.id, 'Cejas: ' + b.n.toLowerCase()); }
   if (svcs.includes('hair')) {
     const h = pick(avail(DATA.HAIR_COLORS, 'hair')); add('hair', 'hairColor', h.id, 'Cabello: ' + ART.HAIRC[h.id][0].toLowerCase(), ART.HAIRC[h.id][1]);
-    if (Math.random() < .5) { const s = pick(avail(DATA.HAIR_STYLES, 'hair')); add('hair', 'hairStyle', s.id, 'Peinado: ' + s.n.toLowerCase()); }
-    if (Math.random() < .4) { const l = pick(avail(DATA.HAIR_LENS, 'hair')); add('hair', 'hairLen', l.id, 'Largo: ' + l.n.toLowerCase()); }
+    if (Math.random() < .5 && !(typeof CAST !== 'undefined' && Object.keys(CAST).length)) { const s = pick(avail(DATA.HAIR_STYLES, 'hair')); add('hair', 'hairStyle', s.id, 'Peinado: ' + s.n.toLowerCase()); }
+    const LL = avail(DATA.HAIR_LENS.filter(x => !(typeof CAST !== 'undefined' && Object.keys(CAST).length) || x.id > 1), 'hair');
+    if (LL.length && Math.random() < .4) { const l = pick(LL); add('hair', 'hairLen', l.id, 'Largo: ' + l.n.toLowerCase()); }
   }
   if (svcs.includes('outfit')) {
     const own = DATA.CLOTHES.filter(c => ownsCloth(c.id));
@@ -49,18 +61,18 @@ function makeClient() {
   if (!S.served && !S.review) svcs = ['skincare', 'makeup'];
   else { const n = Math.min(all.length, 2 + Math.floor(S.locale / 2) + (vip || star ? 1 : 0) - (Math.random() < .3 ? 1 : 0)); svcs = shuffle(all).slice(0, Math.max(2, n)); }
   svcs = DATA.ORDER.filter(s => svcs.includes(s));
-  const p = newPerson();
+  const p = newPerson(svcs.includes('hair'));
   if (svcs.includes('skincare')) { p.dull = .75; if (Math.random() < .6) p.circles = .85; }
   if (svcs.includes('imperf')) {
     p.imp = shuffle(PIMPLE_SPOTS).slice(0, ri(3, 5)).map(([x, y]) => ({ t: 'pimple', x, y }));
-    if (Math.random() < .75) p.imp.push({ t: 'black', x: 200, y: 287 });
+    if (Math.random() < .75) p.imp.push({ t: 'black', x: 200, y: 279 });
     if (Math.random() < .7) shuffle(WART_SPOTS).slice(0, ri(1, 2)).forEach(([x, y]) => p.imp.push({ t: 'wart', x, y, hp: 1 }));
     p.red = .3;
   }
   if (svcs.includes('brows')) {
     p.brows.strays = [];
     for (let s = 0; s < 2; s++) for (let i = 0; i < 4; i++) {
-      const up = Math.random() < .5, x = rnd(122, 178), y = up ? rnd(186, 194) : rnd(216, 223);
+      const up = Math.random() < .5, x = rnd(118, 172), y = up ? rnd(176, 182) : rnd(209, 214);
       p.brows.strays.push({ x: Math.round(s ? 400 - x : x), y: Math.round(y), a: up ? rnd(-2.4, -.8) : rnd(.8, 2.4) });
     }
   }
