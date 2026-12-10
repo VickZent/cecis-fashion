@@ -1,0 +1,12 @@
+{
+  "appId": "com.vickzent.cecisfashion",
+  "appName": "Ceci’s Fashion",
+  "webDir": "www",
+  "server": {
+    "url": "https://cecis-fashion.onrender.com",
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#2c1422"
+  }
+}
