@@ -8,7 +8,12 @@ const AIA = (() => {
   const BL = m => ` style="mix-blend-mode:${m}"`;
   const DATAURL = new Map();
   let towelCtx = false;
-  const ent = p => (p && p.art && typeof CAST !== 'undefined' && CAST[p.art]) || null;
+  // si un rostro se retira del elenco, la persona pasa al rostro con tono de piel más parecido
+  const ent = p => {
+    if (!p || !p.art || typeof CAST === 'undefined') return null;
+    if (!CAST[p.art]) { const ids = Object.keys(CAST); if (!ids.length) return null; p.art = ids.reduce((b, i) => Math.abs(CAST[i].skin - p.skin) < Math.abs(CAST[b].skin - p.skin) ? i : b, ids[0]); }
+    return CAST[p.art];
+  };
   function geo(p, towel = towelCtx) {
     const c = ent(p); if (!c) return null;
     if (towel && c.spa) return c.spa;

@@ -1,7 +1,7 @@
 /* Ceci's Fashion - service worker (la version la pone Render al publicar) */
 const VERSION = '__BUILD__';
 const CACHE = 'cecis-' + VERSION, FONTS = 'cecis-fonts';
-const CASTIMG = [/*CAST*/'img/cast/c1_spa.webp', 'img/cast/c1_open.webp', 'img/cast/c1_long.webp', 'img/cast/c2_spa.webp', 'img/cast/c2_open.webp', 'img/cast/c2_long.webp', 'img/cast/c3_spa.webp', 'img/cast/c3_open.webp', 'img/cast/c3_long.webp', 'img/cast/c4_spa.webp', 'img/cast/c4_open.webp'];
+const CASTIMG = [/*CAST*/'img/cast/c1_spa.webp', 'img/cast/c1_open.webp', 'img/cast/c1_long.webp', 'img/cast/c2_spa.webp', 'img/cast/c2_open.webp', 'img/cast/c2_long.webp', 'img/cast/c3_spa.webp', 'img/cast/c3_open.webp', 'img/cast/c3_long.webp'];
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'js/art.js', 'js/cast.js', 'js/aiart.js', 'js/data.js', 'js/core.js', 'js/clients.js', 'js/stations.js', 'js/stations2.js', 'js/svc.js', 'js/screens.js', 'js/pwa.js', 'js/main.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'].concat(CASTIMG);
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); });

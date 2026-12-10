@@ -25,7 +25,7 @@ function tween(ms, fn, done) {
 /* ---------- estado ---------- */
 const SAVE_KEY = 'cecisFashion.v1';
 function defaultMe() {
-  return { art: 'c4', seed: 7, skin: 3, eye: 'avellana', hair: { style: 'liso', len: 1, color: 'castOsc' }, brows: { shape: 'arqueada', color: 'oscuro', fill: .65 }, lashes: 'clasicas',
+  return { art: 'c1', seed: 7, skin: 1, eye: 'cafe', hair: { style: 'liso', len: 1, color: 'caramelo' }, brows: { shape: 'arqueada', color: 'castano', fill: .65 }, lashes: 'clasicas',
     mk: { shadow: { c: '#e39bb0', v: [.85, .85] }, lip: { c: '#e0788f', v: 1 }, blush: { c: '#ef8ea4', v: [.75, .75] }, liner: 'fino', hl: .5 }, top: { id: 'tirantes', c: '#c93d6f' }, acc: { ear: 'perlas' }, glow: .15 };
 }
 function defaults() {
@@ -44,7 +44,7 @@ function load() {
 }
 // Partidas anteriores: la estilista dibujada pasa al rostro pintado más parecido (se conserva su maquillaje, ropa y accesorios)
 function paintMe(me) {
-  if (!me || me.art || typeof CAST === 'undefined') return;
+  if (!me || typeof CAST === 'undefined' || (me.art && CAST[me.art])) return;
   const ids = Object.keys(CAST); if (!ids.length) return;
   const id = ids.reduce((b, i) => Math.abs(CAST[i].skin - me.skin) < Math.abs(CAST[b].skin - me.skin) ? i : b, ids[0]), c = CAST[id];
   me.art = id; me.skin = c.skin; me.eye = c.eye;
