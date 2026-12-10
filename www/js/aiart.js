@@ -181,6 +181,24 @@ const AIA = (() => {
   wrap('hairBack', () => '');
   wrap('hairPaintPath', p => geo(p, false).hair || 'M0 0 Z');
   wrap('portrait', (p, opt) => portrait(p, opt));
+  // ropa: recortada al cuerpo pintado (el cabello queda por delante) y sombreada con la luz de la ilustración
+  const clO = ART.clothes;
+  ART.clothes = (p, P) => {
+    const g = ent(p) && geo(p);
+    if (!g || !g.body) return clO(p, P);
+    // los tirantes suben hasta pasar por encima del hombro pintado (el recorte del cuerpo los corta en la silueta)
+    const T = ART.TOPS.tirantes, s0 = T.straps;
+    T.straps = [['M142 500 C140 480 134 452 120 410'], ['M258 500 C260 480 266 452 280 410']];
+    const inner = clO(p, P); T.straps = s0;
+    if (!inner) return inner;
+    const id = ART.uid(P + 'ab');
+    return `<defs><clipPath id="${id}c"><path d="${g.body}" fill-rule="evenodd"/></clipPath><g id="${id}g">${inner}</g>
+      <filter id="${id}w" x="0" y="0" width="1" height="1"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0"/></filter>
+      <mask id="${id}m" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="520"><use href="#${id}g" filter="url(#${id}w)"/></mask>
+      <filter id="${id}s" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.45" intercept="-.08"/><feFuncG type="linear" slope="1.45" intercept="-.08"/><feFuncB type="linear" slope="1.45" intercept="-.08"/></feComponentTransfer><feGaussianBlur stdDeviation="1.2"/></filter>
+      ${blur(id + 'e', .7)}</defs>
+      <g clip-path="url(#${id}c)"><g filter="url(#${id}e)"><use href="#${id}g"/></g><image href="${href(g)}" width="400" height="520" preserveAspectRatio="none" mask="url(#${id}m)" filter="url(#${id}s)" opacity=".85"${BL('multiply')}/></g>`;
+  };
   // aretes: en el arte pintado el lóbulo queda un poco más adentro y más abajo
   const accO = ART.accessories;
   ART.accessories = (p, P) => {
