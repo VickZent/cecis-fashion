@@ -505,13 +505,15 @@ const ART = (() => {
     const x = p.extras || {};
     if (x.patches) {
       o += `<defs><linearGradient id="ptg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe7a8"/><stop offset=".5" stop-color="#e2b75a"/><stop offset="1" stop-color="#c8963e"/></linearGradient></defs>`;
-      x.patches.forEach((on, i) => { if (on) o += `<g transform="${i ? MIR + ' ' : ''}translate(-5 0)" class="pop-in"><path d="M120 243 C128 264 170 264 184 238 C172 247 134 251 120 243 Z" fill="url(#ptg)" opacity=".92"/><path d="M128 250 C142 258 162 257 174 248" stroke="#fff" stroke-width="1.4" opacity=".6" fill="none"/></g>`; });
+      const PA = typeof AIA !== 'undefined' && AIA.hasProp('p_parches1');
+      x.patches.forEach((on, i) => { if (on && PA) o += `<g class="pop-in">${AIA.prop('p_parches' + (i + 1), i ? 255 : 145, 252, 38, i ? 90 : -90)}</g>`; else if (on) o += `<g transform="${i ? MIR + ' ' : ''}translate(-5 0)" class="pop-in"><path d="M120 243 C128 264 170 264 184 238 C172 247 134 251 120 243 Z" fill="url(#ptg)" opacity=".92"/><path d="M128 250 C142 258 162 257 174 248" stroke="#fff" stroke-width="1.4" opacity=".6" fill="none"/></g>`; });
     }
     if (x.cucumber) {
       o += `<defs><radialGradient id="cug"><stop offset="0" stop-color="#e8f4c4"/><stop offset=".72" stop-color="#c5e08c"/><stop offset=".86" stop-color="#9cc464"/><stop offset=".92" stop-color="#4f7d32"/><stop offset="1" stop-color="#3b6426"/></radialGradient></defs>`;
+      if (typeof AIA !== 'undefined' && AIA.hasProp('p_pepino')) [146, 254].forEach((cx, i) => { o += `<g class="drop-in">${AIA.prop('p_pepino', cx, 230, 52, i ? 70 : 0)}</g>`; }); else
       [146, 254].forEach(cx => { let seeds = ''; for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; seeds += `<ellipse cx="${f(cx + Math.cos(a) * 9)}" cy="${f(230 + Math.sin(a) * 9)}" rx="2.2" ry="1.2" transform="rotate(${f(a * 180 / Math.PI)} ${f(cx + Math.cos(a) * 9)} ${f(230 + Math.sin(a) * 9)})" fill="#f6fbe6" opacity=".8"/>`; } o += `<g class="drop-in"><circle cx="${cx}" cy="230" r="24" fill="url(#cug)"/>${seeds}<ellipse cx="${cx - 7}" cy="221" rx="8" ry="4" fill="#fff" opacity=".4"/></g>`; });
     }
-    if (x.strip) o += `<g class="pop-in" transform="translate(0 -12)"><path d="M180 268 C186 262 214 262 220 268 L224 300 C214 306 186 306 176 300 Z" fill="#f4eee4" stroke="#d9cdbd" stroke-width="1"/><path d="M186 272 L214 272" stroke="#fff" opacity=".7"/></g>`;
+    if (x.strip && typeof AIA !== 'undefined' && AIA.hasProp('p_tira')) o += `<g class="pop-in">${AIA.prop('p_tira', 200, 280, 60, 180)}</g>`; else if (x.strip) o += `<g class="pop-in" transform="translate(0 -12)"><path d="M180 268 C186 262 214 262 220 268 L224 300 C214 306 186 306 176 300 Z" fill="#f4eee4" stroke="#d9cdbd" stroke-width="1"/><path d="M186 272 L214 272" stroke="#fff" opacity=".7"/></g>`;
     return o;
   }
 

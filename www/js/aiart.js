@@ -309,9 +309,18 @@ const AIA = (() => {
   function product(key, color) {
     const t = TA[key]; if (!t) return null;
     const id = ART.uid('pr');
-    return `<svg class="prod" viewBox="0 0 ${t.w} ${t.h}"><defs>${t.t ? gmap(id, color, t.m) : ''}</defs>${timg(t)}${ttint(t, id)}</svg>`;
+    // el lápiz de cejas es negro y su punta es diminuta: lleva una muestra de color para distinguir los tonos
+    const sw = key === 'p_lapiz' ? `<circle cx="${t.w * .24}" cy="${t.h * .78}" r="${t.w * .15}" fill="${color}" stroke="#fff" stroke-width="${t.w * .03}"/>` : '';
+    return `<svg class="prod" viewBox="0 0 ${t.w} ${t.h}"><defs>${t.t ? gmap(id, color, t.m) : ''}</defs>${timg(t)}${ttint(t, id)}${sw}</svg>`;
   }
+  // imagen pintada suelta (parches, pepino, tira nasal) centrada en cx,cy con ancho W y giro rot
+  function prop(key, cx, cy, W, rot = 0) {
+    const t = TA[key]; if (!t) return '';
+    const H = W * t.h / t.w;
+    return `<image href="${src(t.b)}" x="${f(-W / 2)}" y="${f(-H / 2)}" width="${f(W)}" height="${f(H)}" preserveAspectRatio="none" transform="translate(${f(cx)} ${f(cy)}) rotate(${rot})"/>`;
+  }
+  const hasProp = k => !!TA[k];
   const toolO = ART.tool;
   ART.tool = (k, c) => toolArt(k, c) || toolO(k, c);
-  return { ent, geo, base, preload, hasTop, product, canTall, H2, setTowel: t => { towelCtx = !!t; }, setTall: t => { tallCtx = !!t; }, faceClip: p => { const g = geo(p, true); return g ? [{ d: g.face + ' ' + g.holes + ' ' + g.lipHole, rule: 'evenodd' }] : null; } };
+  return { ent, geo, base, preload, hasTop, product, prop, hasProp, canTall, H2, setTowel: t => { towelCtx = !!t; }, setTall: t => { tallCtx = !!t; }, faceClip: p => { const g = geo(p, true); return g ? [{ d: g.face + ' ' + g.holes + ' ' + g.lipHole, rule: 'evenodd' }] : null; } };
 })();
