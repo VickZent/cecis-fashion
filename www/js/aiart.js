@@ -201,8 +201,10 @@ const AIA = (() => {
   // mapa de degradado: la luz de la prenda pintada (en gris) se convierte al color elegido
   function gmap(id, hex, m) {
     const c = rgb(hex), N = 20;
+    // en colores oscuros los brillos se aclaran menos, para que el negro no se vea blanquecino
+    const hl = .38 + .34 * Math.min(1, (.299 * c[0] + .587 * c[1] + .114 * c[2]) * 2);
     const tv = k => Array.from({ length: N + 1 }, (_, i) => {
-      const t = i / N, v = t <= m ? c[k] * (.16 + .84 * Math.pow(t / m, 1.15)) : c[k] + (1 - c[k]) * .72 * Math.pow((t - m) / (1 - m), 1.35);
+      const t = i / N, v = t <= m ? c[k] * (.16 + .84 * Math.pow(t / m, 1.15)) : c[k] + (1 - c[k]) * hl * Math.pow((t - m) / (1 - m), 1.35);
       return Math.round(Math.min(1, v) * 1000) / 1000;
     }).join(' ');
     return `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".299 .587 .114 0 0 .299 .587 .114 0 0 .299 .587 .114 0 0 0 0 0 1 0"/><feComponentTransfer><feFuncR type="table" tableValues="${tv(0)}"/><feFuncG type="table" tableValues="${tv(1)}"/><feFuncB type="table" tableValues="${tv(2)}"/></feComponentTransfer></filter>`;
