@@ -23,8 +23,11 @@ function needPick() {
 
 /* ---------- filas de opciones (bandeja) ---------- */
 const isLocked = (it, r) => it.owned === false || !!(it.t && r.kit && it.t > kitT(r.kit));
+// productos pintados que sustituyen al punto de color en algunas bandejas
+const PRODROW = { Mascarillas: 'p_tarro', Sombras: 'p_sombra', Rubor: 'p_rubor', Labiales: 'p_labial', Esmaltes: 'p_esmalte', Tono: 'p_lapiz', Color: 'p_tazon' };
 function optHtml(it, r, i) {
-  const inner = it.sw ? `<div class="dot${it.glit ? ' glit' : ''}" style="background:${it.sw}"></div>` : (it.html || '');
+  const pk = PRODROW[r.label], pr = pk && (r.label !== 'Color' || r.kit === 'hair') && /^#[0-9a-f]{6}$/i.test(it.sw || '') && AIA.product(pk, it.sw);
+  const inner = pr ? pr + (it.glit ? '<i class="glit"></i>' : '') : it.sw ? `<div class="dot${it.glit ? ' glit' : ''}" style="background:${it.sw}"></div>` : (it.html || '');
   return `<button class="opt ${it.on ? 'on' : ''} ${isLocked(it, r) ? 'locked' : ''}" data-i="${i}" aria-label="${esc(it.n || it.id)}">${it.wanted ? '<em class="wanted">PIDIÓ</em>' : ''}<div class="sq">${inner}</div>${it.n ? `<span>${esc(it.n)}</span>` : ''}</button>`;
 }
 function lockedMsg(it, r) {

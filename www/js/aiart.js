@@ -32,6 +32,7 @@ const AIA = (() => {
     const urls = [];
     Object.values(CAST).forEach(c => { ['spa', 'open', 'long'].forEach(k => c[k] && urls.push(c[k].img)); [...Object.values(c.cloth || {}), ...Object.values(c.tallhair || {})].forEach(l => { urls.push(l.img); if (l.low) urls.push(l.low); }); });
     if (typeof ACCART !== 'undefined') Object.values(ACCART).forEach(a => urls.push(a.img));
+    if (typeof TOOLART !== 'undefined') Object.values(TOOLART).forEach(t => { urls.push(t.b); if (t.t) urls.push(t.t); });
     return Promise.all(urls.map(u => fetch(u).then(r => r.blob()).then(b => new Promise(res => {
       const fr = new FileReader(); fr.onload = () => { DATAURL.set(u, fr.result); res(); }; fr.onerror = () => res(); fr.readAsDataURL(b);
     })).catch(() => { })));
@@ -294,5 +295,23 @@ const AIA = (() => {
     }
     return v + o;
   };
-  return { ent, geo, base, preload, hasTop, canTall, H2, setTowel: t => { towelCtx = !!t; }, setTall: t => { tallCtx = !!t; }, faceClip: p => { const g = geo(p, true); return g ? [{ d: g.face + ' ' + g.holes + ' ' + g.lipHole, rule: 'evenodd' }] : null; } };
+  /* ---------- herramientas (cursor) y productos de la bandeja pintados ---------- */
+  const TA = typeof TOOLART !== 'undefined' ? TOOLART : {};
+  const TSZ = { esponja: 56, algodon: 46 }, TDEF = '#e88aa8';
+  const timg = (t, ex = '') => `<image href="${src(t.b)}" x="0" y="0" width="${t.w}" height="${t.h}" preserveAspectRatio="none"${ex}/>`;
+  const ttint = (t, id) => t.t ? `<image href="${src(t.t)}" x="0" y="0" width="${t.w}" height="${t.h}" preserveAspectRatio="none" filter="url(#${id})"/>` : '';
+  function toolArt(kind, color) {
+    const t = TA[kind]; if (!t) return null;
+    const S = TSZ[kind] || 94, k = S / Math.max(t.w, t.h), c = t.tx === .5 && t.ty === .5 ? [24, 24] : [5, 5];
+    const id = ART.uid('tl'), x = c[0] - t.tx * t.w * k, y = c[1] - t.ty * t.h * k;
+    return `<svg viewBox="0 0 100 100" width="100" height="100" style="overflow:visible"><defs>${t.t ? gmap(id, color || TDEF, t.m) : ''}</defs><g transform="translate(${f(x)} ${f(y)}) scale(${k.toFixed(4)})">${timg(t)}${ttint(t, id)}</g></svg>`;
+  }
+  function product(key, color) {
+    const t = TA[key]; if (!t) return null;
+    const id = ART.uid('pr');
+    return `<svg class="prod" viewBox="0 0 ${t.w} ${t.h}"><defs>${t.t ? gmap(id, color, t.m) : ''}</defs>${timg(t)}${ttint(t, id)}</svg>`;
+  }
+  const toolO = ART.tool;
+  ART.tool = (k, c) => toolArt(k, c) || toolO(k, c);
+  return { ent, geo, base, preload, hasTop, product, canTall, H2, setTowel: t => { towelCtx = !!t; }, setTall: t => { tallCtx = !!t; }, faceClip: p => { const g = geo(p, true); return g ? [{ d: g.face + ' ' + g.holes + ' ' + g.lipHole, rule: 'evenodd' }] : null; } };
 })();
