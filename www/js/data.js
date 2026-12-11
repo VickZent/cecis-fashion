@@ -4,7 +4,7 @@ const DATA = (() => {
   const CODE = '250121', CODE_COINS = 5000, START_COINS = 300, DAILY = 150;
 
   const LOCALES = [
-    { id: 1, n: 'Cuartito de barrio', fame: 0, price: 0, mult: 1, svc: ['skincare', 'imperf', 'brows', 'makeup', 'nails'], d: 'Un cuartito con un espejo y muchas ganas. Aquí empieza todo.' },
+    { id: 1, n: 'Cuartito de barrio', fame: 0, price: 0, mult: 1, svc: ['skincare', 'imperf', 'brows', 'wax', 'makeup', 'nails'], d: 'Un cuartito con un espejo y muchas ganas. Aquí empieza todo.' },
     { id: 2, n: 'Local Coqueto', fame: 25, price: 1500, mult: 1.3, svc: ['lashes', 'outfit'], d: 'Ventana con cortinas, lambrín blanco y espacio para pestañas y vestuario.' },
     { id: 3, n: 'Boutique Glam', fame: 80, price: 6000, mult: 1.7, svc: ['hair'], d: 'Ventanal en arco y estación de color: tintes, extensiones y peinados.' },
     { id: 4, n: 'Salón Deluxe', fame: 200, price: 18000, mult: 2.2, svc: [], vip: true, d: 'Columnas, cortinas de terciopelo y clientas VIP que dejan grandes propinas.' },
@@ -15,28 +15,43 @@ const DATA = (() => {
     skincare: { n: 'Facial', long: 'Limpieza y mascarilla', icon: 'drop', base: 60, kit: 'skincare' },
     imperf: { n: 'Imperfecciones', long: 'Granitos, puntos negros y verrugas', icon: 'sparkle', base: 55, kit: 'skincare' },
     brows: { n: 'Cejas', long: 'Depilado y perfilado', icon: 'brow', base: 45, kit: 'brows' },
+    wax: { n: 'Depilación', long: 'Cera tibia, banda y jalón', icon: 'wax', base: 65, kit: 'wax' },
     lashes: { n: 'Pestañas', long: 'Extensiones de pestañas', icon: 'lash', base: 65, kit: 'lashes' },
     makeup: { n: 'Maquillaje', long: 'Base, sombras, rubor y labial', icon: 'lips', base: 80, kit: 'makeup' },
-    hair: { n: 'Cabello', long: 'Tinte, extensiones y peinado', icon: 'hair', base: 110, kit: 'hair' },
+    hair: { n: 'Cabello', long: 'Desenredado, tinte y peinado', icon: 'hair', base: 110, kit: 'hair' },
     nails: { n: 'Uñas', long: 'Forma, color y decoración', icon: 'nail', base: 70, kit: 'nails' },
     outfit: { n: 'Vestuario', long: 'Ropa y accesorios', icon: 'hanger', base: 70, kit: null }
   };
-  const ORDER = ['skincare', 'imperf', 'brows', 'lashes', 'makeup', 'hair', 'nails', 'outfit'];
+  const ORDER = ['skincare', 'imperf', 'brows', 'wax', 'lashes', 'makeup', 'hair', 'nails', 'outfit'];
 
   const KITS = {
     skincare: { n: 'Kit facial', d: ['Mascarillas de arcilla y carbón', 'Pepino y oro 24k, propinas +30%', 'Colágeno y perlas, propinas +70%'], price: [0, 900, 3500] },
     makeup: { n: 'Paleta de maquillaje', d: ['6 sombras y 6 labiales básicos', 'Tonos de temporada, contorno e iluminador', 'Glitter, metálicos y labiales de colección'], price: [0, 1200, 4500] },
     nails: { n: 'Kit de uñas', d: ['Forma redonda y cuadrada, 8 esmaltes', 'Almendra, uñas medianas, glitter y corazones', 'Stiletto, coffin, gemas, cromo y flores'], price: [0, 1000, 4000] },
     brows: { n: 'Kit de cejas', d: ['Pinzas y lápiz básico', 'Formas gruesa y fina, tonos caoba y gris', 'Laminado de cejas'], price: [0, 700, 2500] },
+    wax: { n: 'Kit de cera', d: ['Cera de miel y aguacate, gel de aloe', 'Cera rosa y azul, aceite calmante', 'Cera de oro y de perla con destellos'], price: [0, 800, 3200] },
     lashes: { n: 'Kit de pestañas', d: ['Natural y clásicas', 'Volumen, cat eye y muñeca', 'Mega volumen, de color y con brillos'], price: [0, 1100, 4200] },
     hair: { n: 'Estación de color', d: ['Tonos naturales, largo medio, 4 peinados', 'Cobrizo, cereza, platino, plata, bob y trenza; largo', 'Fantasía, ombré, rizos y extra largo'], price: [0, 1800, 6000] }
   };
   const KIT_MULT = [1, 1.3, 1.7];
 
+  const WAX_TYPES = [
+    { id: 'miel', n: 'Miel', c: '#f0b84a', t: 1 }, { id: 'aguacate', n: 'Aguacate', c: '#9fd08a', t: 1 },
+    { id: 'rosa', n: 'Rosa', c: '#f3a3bf', t: 2 }, { id: 'azul', n: 'Azul', c: '#8cc5ea', t: 2 },
+    { id: 'oro', n: 'Oro', c: '#e6bf55', t: 3, shim: 1 }, { id: 'perla', n: 'Perla', c: '#efe6f4', t: 3, shim: 1 }
+  ];
+  // zonas de depilación: puntos de la cara donde se pone la cera (r = radio de trabajo, rx/ry = donde crecen los vellos, a = dirección, sw/rot = banda)
+  const WAX_ZONES = {
+    lip: { n: 'Bigote', spots: [[184, 310], [216, 310]], r: 17, rx: 14, ry: 6, a: 90, sw: 17, rot: 90 },
+    side: { n: 'Patillas', spots: [[112, 286], [288, 286]], r: 19, rx: 10, ry: 15, a: 90, sw: 17, rot: 0 },
+    brow: { n: 'Entrecejo', spots: [[200, 207]], r: 16, rx: 9, ry: 8, a: -90, sw: 15, rot: 0 },
+    chin: { n: 'Mentón', spots: [[200, 368]], r: 23, rx: 17, ry: 11, a: 90, sw: 20, rot: 90 }
+  };
+
   const MASKS = [
     { id: 'arcilla', n: 'Arcilla rosa', c: '#e9a9bb', t: 1 }, { id: 'carbon', n: 'Carbón', c: '#3d383a', t: 1 },
-    { id: 'pepino', n: 'Pepino', c: '#a9d48a', t: 2 }, { id: 'oro', n: 'Oro 24k', c: '#e2b85a', t: 2 },
-    { id: 'colageno', n: 'Colágeno', c: '#f4eef6', t: 3 }, { id: 'perla', n: 'Perlas', c: '#e9e1f2', t: 3 }
+    { id: 'pepino', n: 'Pepino', c: '#a9d48a', t: 2 }, { id: 'oro', n: 'Oro 24k', c: '#e2b85a', t: 2, shim: 1 },
+    { id: 'colageno', n: 'Colágeno', c: '#f4eef6', t: 3, shim: 1 }, { id: 'perla', n: 'Perlas', c: '#e9e1f2', t: 3, shim: 1 }
   ];
   const SHADOWS = [
     { id: 'nude', n: 'Nude', c: '#c9a28a', fam: 'nude', t: 1 }, { id: 'cafe', n: 'Café', c: '#8a5a44', fam: 'café', t: 1 }, { id: 'rosa', n: 'Rosa', c: '#e39bb0', fam: 'rosa', t: 1 },
@@ -133,5 +148,5 @@ const DATA = (() => {
     1: ['No me gustó nada.', 'Creo que mejor voy a otro salón.']
   };
 
-  return { CODE, CODE_COINS, START_COINS, DAILY, LOCALES, SERVICES, ORDER, KITS, KIT_MULT, MASKS, SHADOWS, LIPSTICKS, BLUSHES, LINERS, LASHES, BROW_SHAPES, BROW_COLORS, HAIR_COLORS, HAIR_STYLES, HAIR_LENS, NAIL_SHAPES, NAIL_LENS, NAIL_COLORS, NAIL_DECOR, CLOTH_COLORS, CLOTHES, ACCS, SLOT_N, DECOR, NAMES, OCCASIONS, VIP_OCC, COMMENTS };
+  return { CODE, CODE_COINS, START_COINS, DAILY, LOCALES, SERVICES, ORDER, KITS, KIT_MULT, WAX_TYPES, WAX_ZONES, MASKS, SHADOWS, LIPSTICKS, BLUSHES, LINERS, LASHES, BROW_SHAPES, BROW_COLORS, HAIR_COLORS, HAIR_STYLES, HAIR_LENS, NAIL_SHAPES, NAIL_LENS, NAIL_COLORS, NAIL_DECOR, CLOTH_COLORS, CLOTHES, ACCS, SLOT_N, DECOR, NAMES, OCCASIONS, VIP_OCC, COMMENTS };
 })();

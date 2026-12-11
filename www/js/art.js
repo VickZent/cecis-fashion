@@ -484,6 +484,17 @@ const ART = (() => {
         o += `<g data-imp="${i}">${dots}</g>`;
       }
     });
+    return o + waxFx(p, P);
+  }
+  // depilación: vellitos finos en cada zona y la rojez que deja el jalón
+  function waxFx(p, P) {
+    const w = p.wax; if (!w || !w.spots) return '';
+    const bc = (BROWC[(p.brows || {}).color] || [])[1] || '#4a3626', id = uid(P + 'wx');
+    let o = `<defs><radialGradient id="${id}"><stop offset="0" stop-color="#df5a50" stop-opacity=".75"/><stop offset=".65" stop-color="#df5a50" stop-opacity=".3"/><stop offset="1" stop-color="#df5a50" stop-opacity="0"/></radialGradient></defs>`;
+    w.spots.forEach(s => {
+      if ((s.red || 0) > .02) o += `<circle cx="${s.x}" cy="${s.y}" r="${f(s.r * .95)}" fill="url(#${id})" opacity="${f(s.red * .8)}"/>`;
+      if (!s.pulled) (s.hairs || []).forEach(h => { o += `<path d="M${f(h.x)} ${f(h.y)}q${f(h.cx)} ${f(h.cy)} ${f(h.dx)} ${f(h.dy)}" stroke="${bc}" stroke-width=".95" stroke-linecap="round" fill="none" opacity=".56"/>`; });
+    });
     return o;
   }
   function makeup(p, P) {
@@ -847,6 +858,7 @@ const ART = (() => {
     lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
+    wax: '<rect x="5" y="4" width="9" height="15" rx="1.5"/><path d="M8 4v3h3V4M8.5 11h2M8.5 14h2M17 8h4M19 5l3 3-3 3M15 19l2 2"/>',
     palette: '<path d="M12 3a9 9 0 1 0 0 18c1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.4-.7-.4-1.1 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>'
   };
   const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || IC.sparkle}</svg>`;

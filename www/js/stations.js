@@ -17,17 +17,17 @@ STEPS.skincare = sv => {
     move(pt, last) {
       if (this.done) return; const PT = ST.paintC;
       if (!this.ph) {
-        PT.stroke(last, pt, { r: 20, color: '#ffffff', alpha: .55, bubbles: 1 }); SND.brush(); prog(PT.cov / .7 * .5);
+        PT.stroke(last, pt, { r: 20, color: '#ffffff', alpha: .55, bubbles: 1 }); prog(PT.cov / .7 * .5);
         if (PT.cov >= .7) { this.ph = 1; PT.resetCov(); ST.setTool('algodon'); hint('Ahora retira la espuma con el algodón'); redrawTray(); SND.sparkle(); }
       } else {
-        PT.stroke(last, pt, { r: 26, erase: 1, alpha: .85 }); SND.brush(); const k = Math.min(1, PT.cov / .72);
+        PT.stroke(last, pt, { r: 26, erase: 1, alpha: .85 }); const k = Math.min(1, PT.cov / .72);
         ST.set('dull', (1 - k) * (p.dull || 0) * .3); prog(.5 + k * .5);
         if (k >= 1) { p.dull = 0; PT.fadeOut(400); tween(600, t => ST.set('glow', t * .12)); p.glow = .12; ST.fx('sparkle', 200, 260, 14); SND.sparkle(); stepDone(); }
       }
     }
   });
   out.push({
-    id: 'mask', t: 'Mascarilla', view: 'face', tool: 'brocha', get clips() { return faceClips(); }, ph: 0,
+    id: 'mask', t: 'Mascarilla', view: 'face', tool: 'brocha', sndMap: { brocha: 'cream' }, get clips() { return faceClips(); }, ph: 0,
     hint: 'Elige una mascarilla y aplícala con la brocha',
     setup() { this.sel = this.sel || DATA.MASKS[0]; ST.setTool('brocha', this.sel.c); },
     tray() {
@@ -37,13 +37,13 @@ STEPS.skincare = sv => {
     move(pt, last) {
       const PT = ST.paintC; if (this.done || this.ph === 1) return;
       if (!this.ph) {
-        PT.stroke(last, pt, { r: 22, color: this.sel.c, alpha: .55 }); SND.brush(); prog(PT.cov / .75 * .5);
+        PT.stroke(last, pt, { r: 22, color: this.sel.c, alpha: .55, tex: 'cream', shim: this.sel.shim }); prog(PT.cov / .75 * .5);
         if (PT.cov >= .75) {
           this.ph = 1; redrawTray(); p.extras.cucumber = 1; ST.part('ex'); SND.pop(); ST.setTool(null); hint('Relájate... la mascarilla está actuando');
           ST.timer(3500, 'Reposando', () => { this.ph = 2; p.extras.cucumber = 0; ST.part('ex'); PT.resetCov(); ST.setTool('algodon'); hint('Retira la mascarilla con el algodón'); redrawTray(); });
         }
       } else {
-        PT.stroke(last, pt, { r: 26, erase: 1, alpha: .85 }); SND.brush(); prog(.5 + Math.min(1, PT.cov / .72) * .5);
+        PT.stroke(last, pt, { r: 26, erase: 1, alpha: .85 }); prog(.5 + Math.min(1, PT.cov / .72) * .5);
         if (PT.cov >= .72) {
           PT.fadeOut(400); const g0 = p.glow || 0, g = Math.min(.42, .2 + this.sel.t * .07); p.glow = g;
           tween(700, t => ST.set('glow', g0 + t * (g - g0))); ST.fx('sparkle', 200, 250, 16); SND.sparkle(); stepDone();
@@ -127,7 +127,7 @@ STEPS.imperf = sv => {
     id: 'calm', t: 'Crema calmante', view: 'face', tool: 'crema', get clips() { return faceClips(); }, hint: 'Aplica la crema para desinflamar la piel',
     tray() { return [{ note: 'Cubre la piel con crema para borrar marcas y rojeces.' }]; },
     move(pt, last) {
-      if (this.done) return; const PT = ST.paintC; PT.stroke(last, pt, { r: 24, color: '#fdf8fa', alpha: .38 }); SND.brush();
+      if (this.done) return; const PT = ST.paintC; PT.stroke(last, pt, { r: 24, color: '#fdf8fa', alpha: .38, tex: 'cream' });
       const k = Math.min(1, PT.cov / .55); prog(k); ST.set('red', (p.red || 0) * (1 - k));
       if (k >= 1) { imp.forEach(m => { if (m.state === 'mark') m.state = 'gone'; }); p.red = 0; ST.part('imp'); PT.fadeOut(900); ST.fx('sparkle', 200, 280, 12); SND.sparkle(); stepDone(); }
     }
@@ -156,7 +156,7 @@ STEPS.brows = sv => {
     tray() { return [{ label: 'Forma', kit: 'brows', items: DATA.BROW_SHAPES.map(s => ({ id: s.id, n: s.n, html: browThumb(s.id), t: s.t, wanted: wants('brow', s.id), on: this.done && b.shape === s.id })), pick: it => { b.shape = it.id; ST.part('brows'); ST.fx('sparkle', 150, 204, 5); ST.fx('sparkle', 250, 204, 5); SND.sparkle(); stepDone(); } }]; }
   });
   out.push({
-    id: 'bfill', t: 'Relleno y color', view: 'face', tool: 'pincel', hint: 'Rellena cada ceja con el pincel',
+    id: 'bfill', t: 'Relleno y color', view: 'face', tool: 'pincel', sndMap: { pincel: 'pencil' }, hint: 'Rellena cada ceja con el pincel',
     setup() { this.Z = this.Z || [{ x: 145, y: 196, r: 34, k: 4, v: 0 }, { x: 255, y: 196, r: 34, k: 4, v: 0 }]; this.f0 = this.f0 ?? (b.fill ?? .35); b.fillS = this.Z.map(z => this.f0 + z.v * (.95 - this.f0)); ST.setTool('pincel', ART.BROWC[b.color][1]); },
     tray() { return [{ label: 'Tono', kit: 'brows', items: DATA.BROW_COLORS.map(c => ({ id: c.id, n: ART.BROWC[c.id][0], sw: ART.BROWC[c.id][1], t: c.t, on: b.color === c.id })), pick: it => { b.color = it.id; ST.setTool('pincel', ART.BROWC[it.id][1]); ST.part('brows'); } }]; },
     move(pt, last) {

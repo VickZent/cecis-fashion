@@ -69,6 +69,8 @@ const AIA = (() => {
     o += `<g id="${P}ct" opacity="${f(mk.contour || 0)}"${BL('multiply')}><ellipse cx="${lx - 12}" cy="${ly + 16}" rx="14" ry="38" transform="rotate(-25 ${lx - 12} ${ly + 16})" fill="url(#${id}c)"/><ellipse cx="${rx + 12}" cy="${ry + 16}" rx="14" ry="38" transform="rotate(25 ${rx + 12} ${ry + 16})" fill="url(#${id}c)"/></g>`;
     o += `<ellipse id="${P}bl0" cx="${lx + 8}" cy="${ly}" rx="36" ry="23" transform="rotate(-14 ${lx + 8} ${ly})" fill="url(#${id}b)" opacity="${f(bv[0])}"${BL('multiply')}/>`;
     o += `<ellipse id="${P}bl1" cx="${rx - 8}" cy="${ry}" rx="36" ry="23" transform="rotate(14 ${rx - 8} ${ry})" fill="url(#${id}b)" opacity="${f(bv[1])}"${BL('multiply')}/>`;
+    o += `<defs><filter id="${id}n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="5" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 7 -4"/><feComposite in2="SourceGraphic" operator="in"/></filter></defs>
+      <g data-o="${P}bl0" opacity="${f(bv[0])}"${BL('screen')}><ellipse cx="${lx + 8}" cy="${ly}" rx="36" ry="23" transform="rotate(-14 ${lx + 8} ${ly})" fill="url(#${id}b)" filter="url(#${id}n)" opacity=".35"/></g><g data-o="${P}bl1" opacity="${f(bv[1])}"${BL('screen')}><ellipse cx="${rx - 8}" cy="${ry}" rx="36" ry="23" transform="rotate(14 ${rx - 8} ${ry})" fill="url(#${id}b)" filter="url(#${id}n)" opacity=".35"/></g>`;
     o += `<g id="${P}hl" opacity="${f(mk.hl || 0)}"${BL('screen')}><ellipse cx="${lx + 14}" cy="${ly - 24}" rx="24" ry="8" transform="rotate(-14 ${lx + 14} ${ly - 24})" fill="url(#${id}h)"/><ellipse cx="${rx - 14}" cy="${ry - 24}" rx="24" ry="8" transform="rotate(14 ${rx - 14} ${ry - 24})" fill="url(#${id}h)"/><ellipse cx="200" cy="${f((A.bridge[1] + A.nose[1]) / 2)}" rx="4.5" ry="20" fill="url(#${id}h)"/><ellipse cx="200" cy="${A.lipTop[1] - 6}" rx="6" ry="3" fill="url(#${id}h)"/></g>`;
     return o;
   }
@@ -99,6 +101,10 @@ const AIA = (() => {
       const id = ART.uid(P + 'as'), ly = f((line[0][1] + line[3][1]) / 2), shv = f(Math.min(1, sh.v ? sh.v[side] : 0));
       o += `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${ly}" x2="0" y2="${ly - (open ? 26 : 22)}"><stop offset="0" stop-color="${sh.c}" stop-opacity=".95"/><stop offset=".6" stop-color="${sh.c}" stop-opacity=".55"/><stop offset="1" stop-color="${sh.c}" stop-opacity="0"/></linearGradient>${blur(id + 'f', 1.6)}</defs>
         <path id="${P}sh${side}" opacity="${shv}" d="${(open ? g.so : g.sh)[side]}" fill="url(#${id})" filter="url(#${id}f)"${BL('multiply')}/>`;
+      // textura de polvo: pequeños granos claros dentro de la sombra, y un reflejo en los tonos metálicos
+      o += `<defs><filter id="${id}n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" seed="${11 + side}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 8 -4.6"/><feComposite in2="SourceGraphic" operator="in"/></filter></defs>
+        <g data-o="${P}sh${side}" opacity="${shv}"${BL('screen')}><path opacity=".42" d="${(open ? g.so : g.sh)[side]}" fill="url(#${id})" filter="url(#${id}n)"/></g>`;
+      if (sh.glitter || /dorado|plateado|bronce/.test(sh.fam || '')) o += `<g data-o="${P}sh${side}" opacity="${shv}"${BL('soft-light')}><ellipse opacity=".5" cx="${f((line[0][0] + line[3][0]) / 2 + (side ? 2 : -2))}" cy="${f(ly - (open ? 8 : 6))}" rx="13" ry="4.6" fill="#fff6dc" filter="url(#${id}f)"/></g>`;
       if (sh.glitter) { o += `<g data-o="${P}sh${side}" opacity="${shv}">`; const r = ART.rng(91 + side); for (let i = 0; i < 24; i++) { const [x, y] = bez(line, r()); o += `<circle cx="${f(x + (r() - .5) * 6)}" cy="${f(y - 3 - r() * (open ? 16 : 12))}" r="${f(.5 + r() * .9)}" fill="#fff" fill-opacity="${f(.5 + r() * .5)}"/>`; } o += '</g>'; }
     }
     const lnr = mk.liner || 'none';
@@ -179,7 +185,7 @@ const AIA = (() => {
     const prev = towelCtx, prevT = tallCtx, tall = !!opt.tall && !towel && canTall(p); towelCtx = towel; tallCtx = tall;
     let s = base(g) + `<g>${skinFx(p, P, g)}</g><g>${ART.imperf(p, P)}</g><g>${makeup(p, P, g)}</g><g>${eyes(p, P, open, g)}</g><g>${brows(p, g)}</g><g>${lips(p, P, g)}</g><g>${ART.extras(p)}</g>`;
     s += `<g>${ART.clothes(p, P)}</g>`;
-    if (!towel) s += `<g>${hair(p, P, g)}</g>`;
+    if (!towel) s += `<g>${hair(p, P, g)}</g><g>${tangle(p, P)}</g>`;
     s += `<g>${ART.accessories(p, P)}</g>`;
     towelCtx = prev; tallCtx = prevT;
     return ART.svgDoc(s, tall ? `0 0 400 ${H2}` : undefined);
@@ -295,6 +301,33 @@ const AIA = (() => {
     }
     return v + o;
   };
+  /* ---------- cabello enredado: nudos con hebras que se cruzan y mechones sueltos ---------- */
+  function tangle(p, P) {
+    const t = p.tangle; if (!t || !t.knots || !p.art) return '';
+    const base = (ART.HAIRC[p.hair.color] || [0, '#7a4a30'])[1], dkc = ART.dk(base, .6), ltc = ART.lt(base, .42), mid = ART.dk(base, .25);
+    const live = t.knots.filter(k => (k.v || 0) < .98); if (!live.length) return '';
+    const avg = t.knots.reduce((a, k) => a + (1 - (k.v || 0)), 0) / t.knots.length, id = ART.uid(P + 'tg');
+    let o = `<defs><clipPath id="${id}"><path d="${ART.hairPaintPath(p)}" clip-rule="evenodd"/></clipPath></defs><g clip-path="url(#${id})">`;
+    t.knots.forEach(k => {
+      const v = 1 - (k.v || 0); if (v < .03) return; const r = ART.rng(k.seed), R = k.r; let g = '';
+      const pt = q => [k.x + Math.cos(r() * 6.283) * R * q * (.4 + r() * .6), k.y + Math.sin(r() * 6.283) * R * q * (.4 + r() * .6)];
+      for (let i = 0; i < 17; i++) {
+        const a = pt(1), b = pt(1.15), c = pt(1.15), d = pt(1), e = pt(.9), col = i % 3 === 0 ? ltc : i % 3 === 1 ? dkc : mid, w = i % 3 === 2 ? 2.4 : 1.5;
+        g += `<path d="M${f(a[0])} ${f(a[1])}C${f(b[0])} ${f(b[1])} ${f(c[0])} ${f(c[1])} ${f(d[0])} ${f(d[1])}S${f(e[0])} ${f(e[1])} ${f(a[0] + (r() - .5) * R)} ${f(a[1] + (r() - .5) * R)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" opacity="${f(.55 + r() * .4)}"/>`;
+      }
+      g += `<ellipse cx="${k.x}" cy="${k.y}" rx="${f(R * .42)}" ry="${f(R * .27)}" transform="rotate(${f(r() * 180)} ${k.x} ${k.y})" fill="${dkc}" opacity=".5"/>`;
+      g += `<ellipse cx="${f(k.x - R * .1)}" cy="${f(k.y - R * .08)}" rx="${f(R * .2)}" ry="${f(R * .1)}" fill="${ltc}" opacity=".35"/>`;
+      o += `<g data-o="${P}tg" opacity="${f(v)}">${g}</g>`;
+    });
+    o += '</g>';
+    // mechones sueltos que sobresalen de la silueta mientras haya nudos
+    const fr = ART.rng(t.knots[0].seed + 7), fly = [[150, 62, -1], [186, 50, -1], [224, 50, 1], [258, 62, 1], [112, 104, -1], [288, 104, 1], [78, 190, -1], [322, 190, 1], [56, 340, -1], [344, 340, 1], [60, 450, -1], [340, 450, 1], [128, 76, -1], [272, 78, 1], [92, 150, -1], [308, 150, 1], [64, 260, -1], [336, 260, 1], [50, 395, -1], [350, 395, 1]];
+    let w = ''; fly.forEach(([x, y, s]) => {
+      const L = 24 + fr() * 18, bx = s * (8 + fr() * 16), by = -(L * (.45 + fr() * .45));
+      w += `<path d="M${x} ${y}c${f(bx * .3)} ${f(by * .5)} ${f(bx * 1.4)} ${f(by * .6)} ${f(bx)} ${f(by)}" fill="none" stroke="${fr() < .5 ? ltc : mid}" stroke-width="1.05" stroke-linecap="round" opacity="${f(.65 + fr() * .25)}"/>`;
+    });
+    return o + `<g opacity="${f(Math.min(1, avg * 1.1))}">${w}</g>`;
+  }
   /* ---------- herramientas (cursor) y productos de la bandeja pintados ---------- */
   const TA = typeof TOOLART !== 'undefined' ? TOOLART : {};
   const TSZ = { esponja: 56, algodon: 46 }, TDEF = '#e88aa8';
@@ -322,5 +355,5 @@ const AIA = (() => {
   const hasProp = k => !!TA[k];
   const toolO = ART.tool;
   ART.tool = (k, c) => toolArt(k, c) || toolO(k, c);
-  return { ent, geo, base, preload, hasTop, product, prop, hasProp, canTall, H2, setTowel: t => { towelCtx = !!t; }, setTall: t => { tallCtx = !!t; }, faceClip: p => { const g = geo(p, true); return g ? [{ d: g.face + ' ' + g.holes + ' ' + g.lipHole, rule: 'evenodd' }] : null; } };
+  return { ent, geo, base, preload, hasTop, product, prop, hasProp, tangle, canTall, H2, setTowel: t => { towelCtx = !!t; }, setTall: t => { tallCtx = !!t; }, faceClip: p => { const g = geo(p, true); return g ? [{ d: g.face + ' ' + g.holes + ' ' + g.lipHole, rule: 'evenodd' }] : null; } };
 })();

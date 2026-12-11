@@ -3,6 +3,26 @@
 const PIMPLE_SPOTS = [[150, 166], [240, 162], [126, 302], [274, 300], [142, 330], [258, 330], [206, 368], [176, 172], [226, 178], [110, 268], [290, 268], [192, 160]];
 const WART_SPOTS = [[118, 322], [282, 312], [170, 158], [228, 366], [262, 172]];
 const NAT_HAIR = ['negro', 'castOsc', 'castano', 'caramelo', 'rubio', 'pelirrojo'];
+// nudos posibles en el cabello (mechones laterales y coronilla)
+const TANGLE_SPOTS = [[62, 300], [52, 412], [338, 292], [348, 402], [132, 96], [270, 100], [70, 200], [330, 206]];
+function makeTangle() { return { knots: shuffle(TANGLE_SPOTS).slice(0, ri(3, 5)).map(([x, y]) => ({ x: x + ri(-8, 8), y: y + ri(-8, 8), r: 34, v: 0, seed: ri(1, 9999) })) }; }
+// depilación: puntos de cera con sus vellitos finos
+function makeWax() {
+  const spots = [], zs = shuffle(Object.keys(DATA.WAX_ZONES)).slice(0, ri(2, 3));
+  zs.forEach(z => {
+    const Z = DATA.WAX_ZONES[z];
+    Z.spots.forEach(([x, y]) => {
+      const hairs = [], n = ri(9, 13);
+      for (let i = 0; i < n; i++) {
+        const t = Math.random() * 6.283, d = Math.sqrt(Math.random()), hx = x + Math.cos(t) * Z.rx * d, hy = y + Math.sin(t) * Z.ry * d;
+        const a = (Z.a + rnd(-28, 28)) * Math.PI / 180, L = rnd(5, 8), dx = Math.cos(a) * L, dy = Math.sin(a) * L, k = rnd(-1.4, 1.4);
+        hairs.push({ x: hx, y: hy, dx, dy, cx: dx / 2 - dy / L * k, cy: dy / 2 + dx / L * k });
+      }
+      spots.push({ x, y, r: Z.r, z, sw: Z.sw, rot: Z.rot, red: 0, hairs });
+    });
+  });
+  return { spots, type: null };
+}
 
 let lastArt = null;
 function newPerson(needLong) {
@@ -39,6 +59,7 @@ function makePrefs(svcs) {
   }
   if (svcs.includes('lashes') && Math.random() < .75) { const l = pick(avail(DATA.LASHES, 'lashes')); add('lashes', 'lash', l.id, 'Pestañas: ' + l.n.toLowerCase()); }
   if (svcs.includes('brows') && Math.random() < .6) { const b = pick(avail(DATA.BROW_SHAPES, 'brows')); add('brows', 'brow', b.id, 'Cejas: ' + b.n.toLowerCase()); }
+  if (svcs.includes('wax') && Math.random() < .6) { const w = pick(avail(DATA.WAX_TYPES, 'wax')); add('wax', 'waxType', w.id, 'Cera: ' + w.n.toLowerCase(), w.c); }
   if (svcs.includes('hair')) {
     const h = pick(avail(DATA.HAIR_COLORS, 'hair')); add('hair', 'hairColor', h.id, 'Cabello: ' + ART.HAIRC[h.id][0].toLowerCase(), ART.HAIRC[h.id][1]);
     if (Math.random() < .5 && !(typeof CAST !== 'undefined' && Object.keys(CAST).length)) { const s = pick(avail(DATA.HAIR_STYLES, 'hair')); add('hair', 'hairStyle', s.id, 'Peinado: ' + s.n.toLowerCase()); }
@@ -76,6 +97,8 @@ function makeClient() {
       p.brows.strays.push({ x: Math.round(s ? 400 - x : x), y: Math.round(y), a: up ? rnd(-2.4, -.8) : rnd(.8, 2.4) });
     }
   }
+  if (svcs.includes('wax')) p.wax = makeWax();
+  if (svcs.includes('hair') && p.art && Math.random() < .5) p.tangle = makeTangle();
   if (svcs.includes('nails')) p.nails.old = pick(['#c8102e', '#6e1a33', '#3d6cc9', '#1d1a1c', '#d6ae55']);
   const name = pick(DATA.NAMES), occ = star || vip ? pick(DATA.VIP_OCC) : pick(DATA.OCCASIONS);
   const c = { name, occ, svcs, p, vip, star, prefs: makePrefs(svcs), id: ri(1, 1e9) };
@@ -91,6 +114,7 @@ function prefMet(pr, p) {
     case 'nailShape': return n.shape === pr.v;
     case 'lash': return !!(p.lashSide && p.lashSide[0] === pr.v && p.lashSide[1] === pr.v);
     case 'brow': return (p.brows || {}).shape === pr.v;
+    case 'waxType': return !!(p.wax && p.wax.type === pr.v);
     case 'hairColor': return p.hair.color === pr.v;
     case 'hairStyle': return p.hair.style === pr.v;
     case 'hairLen': return p.hair.len === pr.v;

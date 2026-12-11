@@ -23,7 +23,7 @@ function decorThumb(id) {
 STEPS.makeup = sv => {
   const p = sv.p, mk = p.mk, out = [];
   out.push({
-    id: 'base', t: 'Base de maquillaje', view: 'face', tool: 'esponja', opt: 1, hint: 'Difumina la base por todo el rostro',
+    id: 'base', t: 'Base de maquillaje', view: 'face', tool: 'esponja', sndMap: { esponja: 'sponge' }, opt: 1, hint: 'Difumina la base por todo el rostro',
     setup() { this.Z = this.Z || [{ x: 200, y: 270, r: 120, k: 6, v: mk.found || 0 }]; },
     tray() { return [{ note: 'Unifica el tono de la piel. Este paso es opcional, pero suma puntos.' }]; },
     move(pt, last) { if (this.done || !rub(this.Z, pt, last)) return; mk.found = this.Z[0].v; ST.set('found', mk.found * .35); SND.brush(); prog(mk.found); if (mk.found >= 1) { SND.sparkle(); stepDone(); } }
@@ -78,6 +78,7 @@ function growHair() {
 }
 STEPS.hair = sv => {
   const p = sv.p, h = p.hair, out = [];
+  if (p.tangle) out.push(detangleStep(sv));
   out.push({
     id: 'dye', t: 'Tinte', view: 'open', tool: 'tinte', hint: 'Elige un color y pinta todo el cabello',
     setup() { ST.paintC.setup([{ d: ART.hairPaintPath(p), rule: p.art ? 'evenodd' : 'nonzero' }]); ST.paint.style.mixBlendMode = p.art ? 'color' : ''; if (this.sel) ST.setTool('tinte', ART.HAIRC[this.sel][1]); },
@@ -91,7 +92,7 @@ STEPS.hair = sv => {
     },
     move(pt, last) {
       if (this.done) return; if (!this.sel) return needPick(); const PT = ST.paintC;
-      PT.stroke(last, pt, { r: 26, color: ART.HAIRC[this.sel][1], alpha: .5 }); SND.brush(); prog(PT.cov / .7);
+      PT.stroke(last, pt, { r: 26, color: ART.HAIRC[this.sel][1], alpha: .5, tex: 'dye' }); prog(PT.cov / .7);
       if (PT.cov >= .7) { h.color = this.sel; h.ombre = this.om; ST.part('back', 'hair'); PT.fadeOut(700); ST.fx('sparkle', 200, 110, 14); SND.sparkle(); stepDone(); }
     }
   });

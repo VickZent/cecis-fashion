@@ -83,46 +83,12 @@ function portraitURL(p, opt, key) {
   const u = ART.toURL(ART.portrait(p, opt)); if (key) { if (PCACHE.size > 60) PCACHE.clear(); PCACHE.set(key, u); } return u;
 }
 
-/* ---------- sonido (sintetizado) ---------- */
-const SND = (() => {
-  let ctx = null, lastBrush = 0;
-  const on = () => S && S.sound && ctx;
-  function unlock() { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } } if (ctx && ctx.state === 'suspended') ctx.resume(); }
-  function tone(fr, d = .12, type = 'sine', vol = .1, when = 0, slide = 0) {
-    if (!on()) return; const t = ctx.currentTime + when, o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type; o.frequency.setValueAtTime(fr, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, fr * slide), t + d);
-    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + d);
-    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + d + .03);
-  }
-  function noise(d = .15, vol = .06, freq = 1500) {
-    if (!on()) return; const t = ctx.currentTime, n = Math.floor(ctx.sampleRate * d), b = ctx.createBuffer(1, n, ctx.sampleRate), ch = b.getChannelData(0);
-    for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n);
-    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    s.buffer = b; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = .8; g.gain.value = vol; s.connect(f).connect(g).connect(ctx.destination); s.start(t);
-  }
-  return {
-    unlock,
-    tap: () => tone(700, .06, 'triangle', .06),
-    pop: () => { tone(380, .09, 'sine', .16, 0, 2.4); noise(.05, .04, 3000); },
-    pluck: () => tone(1500, .05, 'square', .03, 0, .5),
-    sparkle: () => [1568, 2093, 2637, 3136].forEach((f, i) => tone(f, .2, 'sine', .045, i * .055)),
-    coin: () => { tone(988, .07, 'square', .04); tone(1319, .22, 'square', .04, .07); },
-    success: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .28, 'triangle', .08, i * .09)),
-    swish: () => noise(.25, .05, 900),
-    buy: () => { [784, 988, 1175, 1568].forEach((f, i) => tone(f, .16, 'triangle', .06, i * .05)); },
-    error: () => tone(220, .2, 'sawtooth', .04, 0, .7),
-    tick: () => tone(1900, .03, 'square', .015),
-    laser: () => tone(1200 + Math.random() * 300, .06, 'sawtooth', .015),
-    brush: () => { const n = performance.now(); if (n - lastBrush > 110) { lastBrush = n; noise(.09, .03, 2600 + Math.random() * 1200); } }
-  };
-})();
-
 /* ---------- escenario ---------- */
 const VIEWS = { face: { towel: true, eyes: 'closed', bg: 'pillow' }, open: { towel: false, eyes: 'open', bg: 'studio' }, look: { towel: false, eyes: 'open', bg: 'studio', tall: true }, hand: { mode: 'hand' } };
 const PARTS = {
   skin: (p, P) => ART.skinFx(p, P), imp: (p, P) => ART.imperf(p, P), mk: (p, P) => ART.makeup(p, P),
   eyes: (p, P, v) => ART.eyes(p, P, v.eyes !== 'closed'), brows: p => ART.brows(p), lips: (p, P) => ART.lips(p, P),
-  ex: p => ART.extras(p), cl: (p, P) => ART.clothes(p, P), hair: (p, P, v) => v.towel ? '' : ART.hairFront(p, P), acc: (p, P) => ART.accessories(p, P)
+  ex: p => ART.extras(p), cl: (p, P) => ART.clothes(p, P), hair: (p, P, v) => v.towel ? '' : ART.hairFront(p, P), tg: (p, P, v) => v.towel ? '' : AIA.tangle(p, P), acc: (p, P) => ART.accessories(p, P)
 };
 let stageN = 0;
 class Stage {
@@ -131,7 +97,7 @@ class Stage {
     el.innerHTML = `<img class="ly" data-l="bg" alt=""><svg class="ly" data-l="back" viewBox="0 0 400 520"></svg><img class="ly" data-l="base" alt=""><svg class="ly" data-l="dyn" viewBox="0 0 400 520"></svg><canvas class="ly" data-l="paint" width="600" height="780"></canvas><svg class="ly" data-l="ov" viewBox="0 0 400 520"></svg><div class="ly" data-l="fx"></div><div class="toolC"></div>`;
     ['bg', 'back', 'base', 'dyn', 'paint'].forEach(k => this[k] = el.querySelector(`[data-l="${k}"]`)); this.ovEl = el.querySelector('[data-l="ov"]'); this.fxEl = el.querySelector('[data-l="fx"]');
     this.toolEl = el.querySelector('.toolC'); this.paintC = new Paint(this.paint);
-    const end = e => { if (!this.down) return; this.down = false; if (e.pointerType !== 'mouse') this.toolEl.classList.remove('on'); if (!this.lock && this.h.up) this.h.up(this.pt(e)); };
+    const end = e => { if (!this.down) return; this.down = false; this.tl = 0; SND.rubEnd(); if (e.pointerType !== 'mouse') this.toolEl.classList.remove('on'); if (!this.lock && this.h.up) this.h.up(this.pt(e)); };
     el.addEventListener('pointerdown', e => {
       SND.unlock(); if (this.lock) return; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) { }
       const pt = this.pt(e); this.down = true; this.last = pt; this.cur = pt; this.moveTool(pt);
@@ -140,7 +106,12 @@ class Stage {
     el.addEventListener('pointermove', e => {
       const pt = this.pt(e); this.cur = pt;
       if (this.down || e.pointerType === 'mouse') this.moveTool(pt);
-      if (this.down && !this.lock && this.h.move) this.h.move(pt, this.last);
+      if (this.down && !this.lock && this.h.move) {
+        this.h.move(pt, this.last);
+        // sonido ASMR: sigue la velocidad del dedo y se desplaza a izquierda o derecha según donde toques
+        const k = this.sk();
+        if (k) { const now = performance.now(), dt = Math.max(6, now - (this.tl || now - 16)); this.tl = now; SND.rub(k, dist(pt, this.last) / dt * 16, (pt.x / 400 * 2 - 1) * .75); }
+      }
       this.last = pt;
     });
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
@@ -151,8 +122,9 @@ class Stage {
     if (!this.toolKind) return; const w = this.el.clientWidth / 400;
     this.toolEl.style.transform = `translate(${pt.x * w - 5}px,${pt.y * w - 5}px)`; this.toolEl.classList.add('on');
   }
+  sk() { return (this.sndMap && this.sndMap[this.toolKind]) || this.toolKind; }
   setTool(kind, color) { this.toolKind = kind; this.toolEl.innerHTML = kind ? ART.tool(kind, color) : ''; if (!kind) this.toolEl.classList.remove('on'); }
-  holdLoop() { let t0 = performance.now(); const loop = now => { if (!this.down) return; const dt = Math.min(.05, (now - t0) / 1000); t0 = now; if (!this.lock && this.h.hold) this.h.hold(this.cur, dt); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+  holdLoop() { let t0 = performance.now(); const loop = now => { if (!this.down) return; const dt = Math.min(.05, (now - t0) / 1000); t0 = now; if (!this.lock && this.h.hold) { this.h.hold(this.cur, dt); const k = this.sk(); if (k) SND.rub(k, 9, (this.cur.x / 400 * 2 - 1) * .75); } requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
   show(p, view) {
     this.p = p; this.v = view; this.P = 'g' + (++stageN) + '_';
     this.el.animate && this.el.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
@@ -231,8 +203,49 @@ class Paint {
       const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; ctx.drawImage(sp, x - sp.width / 2, y - sp.height / 2);
       this.mark(x, y, r * .85);
     }
-    if (o.bubbles && !o.erase) { ctx.globalAlpha = .55; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = .8; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(b.x + rnd(-r, r), b.y + rnd(-r, r), rnd(1.5, 4.5), 0, 7); ctx.stroke(); } }
+    if (!o.erase) { if (o.bubbles) this.foam(a, b, r); if (o.tex) this.tex(o.tex, a, b, r, o); }
     ctx.restore(); this.cov = this.cells.length ? this.n / this.cells.length : 0;
+  }
+  // espuma: grumos blancos con sombrita y burbujas con brillo
+  foam(a, b, r) {
+    const ctx = this.ctx, d = dist(a, b), n = Math.max(1, Math.round(d / (r * .5))), disc = (x, y, rr) => { ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.fill(); };
+    for (let i = 0; i < n; i++) {
+      const t = (i + .5) / n, cx = a.x + (b.x - a.x) * t, cy = a.y + (b.y - a.y) * t;
+      for (let k = 0; k < 2; k++) {
+        const rr = rnd(r * .16, r * .4), x = cx + rnd(-r, r) * .85, y = cy + rnd(-r, r) * .85;
+        ctx.globalAlpha = .2; ctx.fillStyle = '#8f8aa8'; disc(x + rr * .2, y + rr * .32, rr * 1.04);
+        ctx.globalAlpha = .96; ctx.fillStyle = '#fff'; disc(x, y, rr);
+        ctx.globalAlpha = .5; ctx.fillStyle = '#e3ecf8'; disc(x + rr * .25, y + rr * .3, rr * .55); ctx.fillStyle = '#fff'; disc(x - rr * .2, y - rr * .25, rr * .5);
+      }
+      if (Math.random() < .55) {
+        const rr = rnd(2, 6), x = cx + rnd(-r, r) * .9, y = cy + rnd(-r, r) * .9, g = ctx.createRadialGradient(x, y, rr * .3, x, y, rr);
+        g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.75, 'rgba(235,245,255,.25)'); g.addColorStop(1, 'rgba(255,255,255,.95)');
+        ctx.globalAlpha = .9; ctx.fillStyle = g; disc(x, y, rr);
+        ctx.globalAlpha = .95; ctx.fillStyle = '#fff'; disc(x - rr * .35, y - rr * .38, Math.max(.7, rr * .2));
+        ctx.globalAlpha = .35; ctx.strokeStyle = '#ffb8d6'; ctx.lineWidth = .6; ctx.beginPath(); ctx.arc(x, y, rr * .8, .3, 1.5); ctx.stroke();
+      }
+    }
+  }
+  // cremas, mascarillas, tinte y cera: vetas de la brocha, brillo húmedo y destellos
+  tex(kind, a, b, r, o) {
+    const ctx = this.ctx, d = dist(a, b); if (d < 1.5) return; const nx = -(b.y - a.y) / d, ny = (b.x - a.x) / d;
+    const line = (off, w, col, al) => { ctx.globalAlpha = al; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a.x + nx * off, a.y + ny * off); ctx.lineTo(b.x + nx * off, b.y + ny * off); ctx.stroke(); };
+    const dark = ART.dk(o.color || '#888888', .3);
+    if (kind === 'dye') {
+      for (let i = -2; i <= 2; i++) line(i * r * .26 + rnd(-1, 1), .8 + Math.random() * .6, i % 2 ? '#ffffff' : dark, .13);
+      return;
+    }
+    line(r * .34, 1.6, '#ffffff', kind === 'wax' ? .45 : .26); line(-r * .42, 2.4, '#ffffff', .12); line(r * .02, 1.4, dark, .17); line(-r * .12, .8, dark, .12);
+    if (kind === 'wax') {
+      ctx.globalAlpha = .34; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(b.x - r * .2, b.y - r * .25, r * .22, r * .1, -.5, 0, 7); ctx.fill();
+      line(-r * .3, 2.6, '#ffffff', .22); line(r * .5, 1.2, dark, .22);
+      if (Math.random() < .5) { ctx.globalAlpha = .75; ctx.beginPath(); ctx.ellipse(b.x + rnd(-r, r) * .5, b.y + rnd(-r, r) * .5, r * .12, r * .06, -.6, 0, 7); ctx.fill(); }
+    }
+    if (o.shim) for (let i = 0; i < 3; i++) {
+      const x = b.x + rnd(-r, r) * .8, y = b.y + rnd(-r, r) * .8, q = rnd(.6, 1.5);
+      ctx.globalAlpha = rnd(.5, 1); ctx.fillStyle = Math.random() < .5 ? '#fff' : '#fff0b8'; ctx.beginPath(); ctx.arc(x, y, q, 0, 7); ctx.fill();
+      if (Math.random() < .25) { ctx.globalAlpha = .7; ctx.fillRect(x - q * 2.2, y - .3, q * 4.4, .6); ctx.fillRect(x - .3, y - q * 2.2, .6, q * 4.4); }
+    }
   }
   mark(x, y, r) {
     const x0 = Math.max(0, Math.floor((x - r) / 6)), x1 = Math.min(66, Math.floor((x + r) / 6)), y0 = Math.max(0, Math.floor((y - r) / 6)), y1 = Math.min(86, Math.floor((y + r) / 6));
@@ -240,6 +253,16 @@ class Paint {
       const i = this.idx[gy * 67 + gx]; if (i < 0 || this.cells[i]) continue;
       const cx = gx * 6 + 3, cy = gy * 6 + 3; if ((cx - x) ** 2 + (cy - y) ** 2 < r * r) { this.cells[i] = 1; this.n++; }
     }
+  }
+  // borra un parche de pintura (la cera jalada) con borde suave; solo la parte más cercana a (x,y) que a los otros puntos
+  wipe(x, y, r, others) {
+    const ctx = this.ctx; ctx.save(); ctx.setTransform(1.5, 0, 0, 1.5, 0, 0); ctx.globalCompositeOperation = 'destination-out';
+    (others || []).forEach(o => {
+      const dx = x - o.x, dy = y - o.y, m = Math.hypot(dx, dy) || 1, nx = dx / m, ny = dy / m, mx = (x + o.x) / 2, my = (y + o.y) / 2, px = -ny, py = nx;
+      ctx.beginPath(); ctx.moveTo(mx + px * 600, my + py * 600); ctx.lineTo(mx - px * 600, my - py * 600); ctx.lineTo(mx - px * 600 + nx * 600, my - py * 600 + ny * 600); ctx.lineTo(mx + px * 600 + nx * 600, my + py * 600 + ny * 600); ctx.closePath(); ctx.clip();
+    });
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(.86, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.restore();
   }
   clear() { this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.clearRect(0, 0, 600, 780); this.cv.style.opacity = ''; this.cv.style.transition = ''; }
   fadeOut(ms = 600, cb) { this.cv.style.transition = `opacity ${ms}ms`; this.cv.style.opacity = '0'; setTimeout(() => { this.clear(); cb && cb(); }, ms); }

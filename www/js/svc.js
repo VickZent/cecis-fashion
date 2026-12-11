@@ -24,7 +24,7 @@ function needPick() {
 /* ---------- filas de opciones (bandeja) ---------- */
 const isLocked = (it, r) => it.owned === false || !!(it.t && r.kit && it.t > kitT(r.kit));
 // productos pintados que sustituyen al punto de color en algunas bandejas
-const PRODROW = { Mascarillas: 'p_tarro', Sombras: 'p_sombra', Rubor: 'p_rubor', Labiales: 'p_labial', Esmaltes: 'p_esmalte', Tono: 'p_lapiz', Color: 'p_tazon' };
+const PRODROW = { Mascarillas: 'p_tarro', Sombras: 'p_sombra', Rubor: 'p_rubor', Labiales: 'p_labial', Esmaltes: 'p_esmalte', Tono: 'p_lapiz', Color: 'p_tazon', Cera: 'p_cera' };
 function optHtml(it, r, i) {
   const pk = PRODROW[r.label], pr = pk && (r.label !== 'Color' || r.kit === 'hair') && /^#[0-9a-f]{6}$/i.test(it.sw || '') && AIA.product(pk, it.sw);
   const inner = pr ? pr + (it.glit ? '<i class="glit"></i>' : '') : it.sw ? `<div class="dot${it.glit ? ' glit' : ''}" style="background:${it.sw}"></div>` : (it.html || '');
@@ -104,8 +104,8 @@ function nextStep(first) {
   SV.i++; if (SV.i >= SV.steps.length) return finishService();
   const st = SV.steps[SV.i];
   if (SV.view !== st.view) { SV.view = st.view; ST.show(SV.p, VIEWS[st.view]); } else if (cur && cur.svc !== st.svc) ST.part('ex');
-  ST.paintC.clear(); if (st.clips) ST.paintC.setup(st.clips);
-  ST.setTool(st.tool || null, st.color); ST.h = {}; ['down', 'move', 'up', 'hold'].forEach(k => { if (st[k]) ST.h[k] = st[k].bind(st); });
+  ST.paint.style.filter = st.pfx || ''; if (!st.keep) ST.paintC.clear(); if (st.clips) ST.paintC.setup(st.clips);
+  ST.sndMap = st.sndMap || null; ST.setTool(st.tool || null, st.color); ST.h = {}; ['down', 'move', 'up', 'hold'].forEach(k => { if (st[k]) ST.h[k] = st[k].bind(st); });
   $('#sv-p').style.display = st.move || st.hold || st.down ? '' : 'none'; prog(0);
   st.setup && st.setup(); hint(st.hint);
   const same = SV.steps.filter(x => x.svc === st.svc);
