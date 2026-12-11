@@ -7,13 +7,17 @@ const TH = new Map();
 function clothThumb(id) {
   const k = 'c' + id; if (TH.has(k)) return TH.get(k);
   const p = Object.assign(clone(MANNEQ), { top: { id, c: '#c93d6f', c2: '#f6efe9' } });
-  const u = ART.toURL(ART.portrait(p, { eyes: 'open' }).replace('viewBox="0 0 400 520"', 'viewBox="60 320 280 200"')); TH.set(k, u); return u;
+  // con las prendas pintadas se ve la prenda completa en el marco alto
+  const tall = typeof AIA !== 'undefined' && AIA.canTall(p);
+  const u = ART.toURL(ART.portrait(p, { eyes: 'open', tall }).replace(/viewBox="[^"]*"/, `viewBox="${tall ? '60 450 280 250' : '60 320 280 200'}"`)); TH.set(k, u); return u;
 }
 function accThumb(a) {
   const k = 'a' + a.slot + a.id; if (TH.has(k)) return TH.get(k);
   const p = Object.assign(clone(MANNEQ), { acc: { [a.slot]: a.id } });
-  const vb = { ear: '40 210 130 130', neck: '110 360 180 160', face: '80 150 240 150', head: '50 10 300 230' }[a.slot];
-  const u = ART.toURL(ART.portrait(p, { eyes: 'open' }).replace('viewBox="0 0 400 520"', `viewBox="${vb}"`)); TH.set(k, u); return u;
+  // los collares largos necesitan el marco alto para que se vea el dije
+  const tall = a.slot === 'neck' && typeof AIA !== 'undefined' && AIA.canTall(p);
+  const vb = { ear: '40 210 130 130', neck: tall ? '60 380 280 300' : '110 360 180 160', face: '80 150 240 150', head: '50 10 300 230' }[a.slot];
+  const u = ART.toURL(ART.portrait(p, { eyes: 'open', tall }).replace(/viewBox="[^"]*"/, `viewBox="${vb}"`)); TH.set(k, u); return u;
 }
 const roomURL = st => ART.toURL(ART.room(st));
 const roomInline = st => ART.room(st).replace('<svg ', '<svg preserveAspectRatio="xMidYMin slice" ');
@@ -41,7 +45,7 @@ function goCreator(first) {
     <div class="namefield"><input id="cr-name" maxlength="16" value="${esc(S.name)}" aria-label="Nombre de tu estilista" placeholder="Tu nombre"></div>
     <div class="prev"><img id="cr-img" alt="Vista previa de tu estilista"><div class="charm" id="cr-ch"></div></div>
     <div class="tray"><div id="cr-tr"></div></div>${first ? '' : navHtml('creator')}`);
-  const upd = () => { $('#cr-img').src = ART.toURL(ART.portrait(me, { eyes: 'open', bg: 'studio' })); $('#cr-ch').innerHTML = `${IC('sparkle')}Carisma +${charisma(me)}% propinas`; };
+  const upd = () => { const tall = typeof AIA !== 'undefined' && AIA.canTall(me), im = $('#cr-img'); im.classList.toggle('tall', tall); im.src = ART.toURL(ART.portrait(me, { eyes: 'open', bg: 'studio', tall })); $('#cr-ch').innerHTML = `${IC('sparkle')}Carisma +${charisma(me)}% propinas`; };
   const CASTON = typeof CAST !== 'undefined' && Object.keys(CAST).length > 0;
   const TABS = () => (me.art ? [['face', 'Rostro'], ['len', 'Largo'], ['hc', 'Color']] : [...(CASTON ? [['face', 'Rostro']] : []), ['skin', 'Piel'], ['eye', 'Ojos'], ['style', 'Peinado'], ['len', 'Largo'], ['hc', 'Color']])
     .concat([['lip', 'Labios'], ['sh', 'Sombra'], ['lash', 'Pestañas'], ['top', 'Ropa'], ['tc', 'Color ropa'], ['acc', 'Accesorios']]);

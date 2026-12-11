@@ -7,7 +7,9 @@ const AIA = (() => {
   const MIR = 'matrix(-1 0 0 1 400 0)';
   const BL = m => ` style="mix-blend-mode:${m}"`;
   const DATAURL = new Map();
-  let towelCtx = false;
+  let towelCtx = false, tallCtx = false;
+  // marco alto (vestuario y resultado): el retrato sigue hacia abajo con hombros, pecho y la prenda completa
+  const H2 = 700, Y0 = 440;
   // si un rostro se retira del elenco, la persona pasa al rostro con tono de piel más parecido
   const ent = p => {
     if (!p || !p.art || typeof CAST === 'undefined') return null;
@@ -20,9 +22,16 @@ const AIA = (() => {
     return (p.hair && (p.hair.len ?? 1) >= 2 && c.long) ? c.long : (c.open || c.spa);
   }
   const href = g => DATAURL.get(g.img) || g.img;
+  const src = u => DATAURL.get(u) || u;
+  // el marco alto sólo se usa cuando esta clienta tiene todas las prendas pintadas
+  const canTall = p => { const e = ent(p); return !!(e && e.cloth && typeof DATA !== 'undefined' && ['toalla', ...DATA.CLOTHES.map(c => c.id)].every(id => e.cloth[id] && e.cloth[id].low)); };
+  const layerOf = (p, e) => (p.top && e.cloth[p.top.id]) || e.cloth.toalla;
+  const longHair = (p, e) => (p.hair && (p.hair.len ?? 1) >= 2 && e.long && e.tallhair && e.tallhair.toalla) || null;
+  const lowImg = (L, ex = '') => `<image href="${src(L.low)}" x="0" y="${Y0}" width="400" height="${H2 - Y0}" preserveAspectRatio="none"${ex}/>`;
   function preload() {
     const urls = [];
-    Object.values(CAST).forEach(c => ['spa', 'open', 'long'].forEach(k => c[k] && urls.push(c[k].img)));
+    Object.values(CAST).forEach(c => { ['spa', 'open', 'long'].forEach(k => c[k] && urls.push(c[k].img)); [...Object.values(c.cloth || {}), ...Object.values(c.tallhair || {})].forEach(l => { urls.push(l.img); if (l.low) urls.push(l.low); }); });
+    if (typeof ACCART !== 'undefined') Object.values(ACCART).forEach(a => urls.push(a.img));
     return Promise.all(urls.map(u => fetch(u).then(r => r.blob()).then(b => new Promise(res => {
       const fr = new FileReader(); fr.onload = () => { DATAURL.set(u, fr.result); res(); }; fr.onerror = () => res(); fr.readAsDataURL(b);
     })).catch(() => { })));
@@ -35,10 +44,12 @@ const AIA = (() => {
   /* ---------- piel ---------- */
   function skinFx(p, P, g) {
     const A = g.A, s = ART.SKIN[p.skin] || ART.SKIN[1], mk = p.mk || {}, id = ART.uid(P + 'ak');
-    let o = `<defs><clipPath id="${id}c"><path d="${g.face}"/></clipPath>
+    // máscara suave: el óvalo del rostro termina recto en la frente, así que se desvanece hacia arriba
+    let o = `<defs><linearGradient id="${id}v" gradientUnits="userSpaceOnUse" x1="0" y1="${A.fore[1] - 4}" x2="0" y2="${A.fore[1] + 42}"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>${blur(id + 'b', 3)}
+      <mask id="${id}c" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="520"><path d="${g.face}" fill="url(#${id}v)" filter="url(#${id}b)"/></mask>
       <radialGradient id="${id}r"><stop offset="0" stop-color="#e0544f" stop-opacity=".75"/><stop offset="1" stop-color="#e0544f" stop-opacity="0"/></radialGradient>
       <radialGradient id="${id}g" cx=".5" cy=".45" r=".55"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-      <radialGradient id="${id}d"><stop offset="0" stop-color="#6a4a6e" stop-opacity=".7"/><stop offset="1" stop-color="#6a4a6e" stop-opacity="0"/></radialGradient></defs><g clip-path="url(#${id}c)">`;
+      <radialGradient id="${id}d"><stop offset="0" stop-color="#6a4a6e" stop-opacity=".7"/><stop offset="1" stop-color="#6a4a6e" stop-opacity="0"/></radialGradient></defs><g mask="url(#${id}c)">`;
     o += `<path id="${P}dull" d="${g.face}" fill="#8f7a64" opacity="${f((p.dull || 0) * .3)}"${BL('multiply')}/>`;
     o += `<g id="${P}red" opacity="${f(p.red || 0)}"${BL('multiply')}><ellipse cx="${A.cheekL[0] + 10}" cy="${A.cheekL[1]}" rx="34" ry="22" fill="url(#${id}r)"/><ellipse cx="${A.cheekR[0] - 10}" cy="${A.cheekR[1]}" rx="34" ry="22" fill="url(#${id}r)"/><ellipse cx="${A.nose[0]}" cy="${A.nose[1] - 6}" rx="18" ry="15" fill="url(#${id}r)"/><ellipse cx="${A.fore[0]}" cy="${A.fore[1] + 26}" rx="42" ry="14" fill="url(#${id}r)"/></g>`;
     o += `<g id="${P}circ" opacity="${f(p.circles || 0)}"${BL('multiply')}><ellipse cx="${A.eyeL[0]}" cy="${A.eyeL[1] + 19}" rx="24" ry="8" fill="url(#${id}d)"/><ellipse cx="${A.eyeR[0]}" cy="${A.eyeR[1] + 19}" rx="24" ry="8" fill="url(#${id}d)"/></g>`;
@@ -148,8 +159,10 @@ const AIA = (() => {
     if (hc === c0 && !om) return '';
     const C = (ART.HAIRC[hc] || ART.HAIRC.castano)[1], N = (ART.HAIRC[c0] || ART.HAIRC.castano)[1], id = ART.uid(P + 'ah');
     const O = om ? (ART.HAIRC[om] || [0, C])[1] : C;
-    let o = `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="60" x2="0" y2="520"><stop offset="0" stop-color="${C}"/><stop offset="${om ? .45 : 1}" stop-color="${C}"/><stop offset="1" stop-color="${O}"/></linearGradient>${blur(id + 'f', 1.2)}</defs>`;
-    const d = `d="${g.hair}" fill-rule="evenodd" fill="url(#${id})" filter="url(#${id}f)"`;
+    let hp = g.hair, y2 = 520;
+    if (tallCtx) { const e = ent(p), LH = longHair(p, e); hp = LH ? LH.hx : layerOf(p, e).hx; if (LH) y2 = H2 - 20; }
+    let o = `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="60" x2="0" y2="${y2}"><stop offset="0" stop-color="${C}"/><stop offset="${om ? .45 : 1}" stop-color="${C}"/><stop offset="1" stop-color="${O}"/></linearGradient>${blur(id + 'f', 1.2)}</defs>`;
+    const d = `d="${hp}" fill-rule="evenodd" fill="url(#${id})" filter="url(#${id}f)"`;
     const dl = lum(N) - Math.min(lum(C), lum(O));
     if (dl > .05) o += `<path ${d} opacity="${f(Math.min(.8, dl * 1.7))}"${BL('multiply')}/>`;
     const ul = Math.max(lum(C), lum(O)) - lum(N);
@@ -162,12 +175,13 @@ const AIA = (() => {
   /* ---------- retrato completo (miniaturas, portada, espejo) ---------- */
   function portrait(p, opt = {}) {
     const towel = !!opt.towel, g = geo(p, towel), P = ART.uid('ap'), open = opt.eyes !== 'closed' && !towel;
-    const prev = towelCtx; towelCtx = towel;
+    const prev = towelCtx, prevT = tallCtx, tall = !!opt.tall && !towel && canTall(p); towelCtx = towel; tallCtx = tall;
     let s = base(g) + `<g>${skinFx(p, P, g)}</g><g>${ART.imperf(p, P)}</g><g>${makeup(p, P, g)}</g><g>${eyes(p, P, open, g)}</g><g>${brows(p, g)}</g><g>${lips(p, P, g)}</g><g>${ART.extras(p)}</g>`;
+    s += `<g>${ART.clothes(p, P)}</g>`;
     if (!towel) s += `<g>${hair(p, P, g)}</g>`;
-    s += `<g>${ART.clothes(p, P)}</g><g>${ART.accessories(p, P)}</g>`;
-    towelCtx = prev;
-    return ART.svgDoc(s);
+    s += `<g>${ART.accessories(p, P)}</g>`;
+    towelCtx = prev; tallCtx = prevT;
+    return ART.svgDoc(s, tall ? `0 0 400 ${H2}` : undefined);
   }
 
   // Sustituye el dibujo vectorial cuando la persona tiene arte pintado
@@ -183,8 +197,40 @@ const AIA = (() => {
   wrap('portrait', (p, opt) => portrait(p, opt));
   // ropa: recortada al cuerpo pintado (el cabello queda por delante) y sombreada con la luz de la ilustración
   const clO = ART.clothes;
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  // mapa de degradado: la luz de la prenda pintada (en gris) se convierte al color elegido
+  function gmap(id, hex, m) {
+    const c = rgb(hex), N = 20;
+    const tv = k => Array.from({ length: N + 1 }, (_, i) => {
+      const t = i / N, v = t <= m ? c[k] * (.16 + .84 * Math.pow(t / m, 1.15)) : c[k] + (1 - c[k]) * .72 * Math.pow((t - m) / (1 - m), 1.35);
+      return Math.round(Math.min(1, v) * 1000) / 1000;
+    }).join(' ');
+    return `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".299 .587 .114 0 0 .299 .587 .114 0 0 .299 .587 .114 0 0 0 0 0 1 0"/><feComponentTransfer><feFuncR type="table" tableValues="${tv(0)}"/><feFuncG type="table" tableValues="${tv(1)}"/><feFuncB type="table" tableValues="${tv(2)}"/></feComponentTransfer></filter>`;
+  }
+  // prenda pintada por la IA sobre esta misma clienta; el cabello vuelve a quedar por delante
+  function paintedTop(p, P, e, g) {
+    const t = p.top || { id: 'toalla' }, L = (towelCtx && e.cloth[t.id + '_spa']) || e.cloth[t.id] || e.cloth.toalla;
+    // en el marco normal la toalla queda por debajo del encuadre (como en una foto real)
+    if (!tallCtx && (t.id === 'toalla' || !L || L.y >= 520)) return '';
+    const id = ART.uid(P + 'cw'), fixed = t.id === 'toalla' || !e.cloth[t.id], LH = tallCtx && longHair(p, e);
+    let d = fixed ? '' : gmap(id + 'f', t.c || '#d98aa8', L.m), o = '';
+    if (tallCtx) {
+      // la parte de abajo (hombros, pecho y fondo) de esta misma imagen, fundida con el retrato
+      d += `<linearGradient id="${id}lg" gradientUnits="userSpaceOnUse" x1="0" y1="${Y0}" x2="0" y2="${Y0 + 40}"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="${id}lm" maskUnits="userSpaceOnUse" x="0" y="${Y0}" width="400" height="${H2 - Y0}"><rect x="0" y="${Y0}" width="400" height="${H2 - Y0}" fill="url(#${id}lg)"/></mask>`;
+      o += lowImg(L, ` mask="url(#${id}lm)"`);
+    }
+    const hp = towelCtx ? null : tallCtx ? (LH ? LH.hx : L.hx) : g.hair;
+    if (hp) d += `<clipPath id="${id}h"><path d="${hp}" clip-rule="evenodd"/></clipPath>`;
+    o += `<image href="${src(L.img)}" x="${L.x}" y="${L.y}" width="${L.w}" height="${L.h}" preserveAspectRatio="none"${fixed ? '' : ` filter="url(#${id}f)"`}/>`;
+    if (hp) o += `<g clip-path="url(#${id}h)">${base(g)}${tallCtx && !LH ? lowImg(L) : ''}</g>`;
+    if (LH) o += `<image href="${src(LH.img)}" x="0" y="${LH.y}" width="400" height="${H2 - LH.y}" preserveAspectRatio="none"/>`;
+    return `<defs>${d}</defs>` + o;
+  }
+  const hasTop = (p, id) => { const e = ent(p); return !!(e && e.cloth && e.cloth[id]); };
   ART.clothes = (p, P) => {
-    const g = ent(p) && geo(p);
+    const e = ent(p), g = e && geo(p);
+    if (g && e.cloth && (tallCtx || (p.top && e.cloth[p.top.id]))) return paintedTop(p, P, e, g);
+    if (g && p.top && p.top.id === 'toalla') return '';
     if (!g || !g.body) return clO(p, P);
     // los tirantes suben hasta pasar por encima del hombro pintado (el recorte del cuerpo los corta en la silueta)
     const T = ART.TOPS.tirantes, s0 = T.straps;
@@ -199,13 +245,52 @@ const AIA = (() => {
       ${blur(id + 'e', .7)}</defs>
       <g clip-path="url(#${id}c)"><g filter="url(#${id}e)"><use href="#${id}g"/></g><image href="${href(g)}" width="400" height="520" preserveAspectRatio="none" mask="url(#${id}m)" filter="url(#${id}s)" opacity=".85"${BL('multiply')}/></g>`;
   };
-  // aretes: en el arte pintado el lóbulo queda un poco más adentro y más abajo
+  // accesorios pintados: cada pieza va en el punto del rostro, cuello o cabello de esta clienta
+  const EAR = { perlas: [12, .5], diamantes: [12, .5], aros: [30, .05], candelabro: [26, .04] };
+  const acc = (k, x, y, w, ex = '') => { const a = ACCART[k]; return `<image href="${DATAURL.get(a.img) || a.img}" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(w * a.ar)}" preserveAspectRatio="none"${ex}/>`; };
+  function paintedAcc(p, P, g) {
+    const a = p.acc || {}, A = g.A, has = k => typeof ACCART !== 'undefined' && !!ACCART[k];
+    let o = '', rest = {};
+    if (a.ear) {
+      if (has(a.ear) && EAR[a.ear]) {
+        const [w, t] = EAR[a.ear], h = w * ACCART[a.ear].ar;
+        o += acc(a.ear, 97 - w / 2, 291 - h * t, w) + `<g transform="matrix(-1 0 0 1 608 0)">${acc(a.ear, 304 - w / 2, 291 - h * t, w)}</g>`;
+      } else rest.ear = a.ear;
+    }
+    if (a.neck) {
+      const k = a.neck === 'perlas' ? 'perlasN' : a.neck, nk = A.nk || [142, 259], nk2 = A.nk2 || [137, 264];
+      if (!has(k)) rest.neck = a.neck;
+      else if (k === 'choker') { const w = nk[1] - nk[0] + 10; o += acc(k, (nk[0] + nk[1]) / 2 - w / 2, 397, w); }
+      else { const w = nk2[1] - nk2[0] + (k === 'perlasN' ? 22 : 14); o += acc(k, (nk2[0] + nk2[1]) / 2 - w / 2, 417, w); }
+    }
+    if (a.face) { if (has(a.face)) { const w = 204, h = w * ACCART[a.face].ar; o += acc(a.face, 98, A.eyeL[1] + 2 - h * .5, w); } else rest.face = a.face; }
+    if (a.head) {
+      const k = a.head;
+      if (!has(k)) rest.head = k;
+      else if (k === 'tiara') { const w = 128, h = w * ACCART.tiara.ar; o += acc(k, 136, 106 - h, w); }
+      else if (k === 'diadema') {
+        // la diadema sólo se ve sobre el cabello: los extremos se esconden detrás del pelo, junto a las orejas
+        const id = ART.uid(P + 'hd');
+        let d = gmap(id, a.headC || '#c93d6f', ACCART.diadema.m || .6) + `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" y1="196" x2="0" y2="244"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="${id}m" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="520"><rect width="400" height="520" fill="url(#${id}g)"/></mask>`;
+        if (g.hair) d += `<clipPath id="${id}c"><path d="${g.hair}" clip-rule="evenodd"/></clipPath>`;
+        o += `<defs>${d}</defs><g mask="url(#${id}m)"${g.hair ? ` clip-path="url(#${id}c)"` : ''}>` + acc(k, 74, 54, 252, ` filter="url(#${id})"`) + '</g>';
+      }
+      else if (k === 'mono') o += `<g transform="rotate(20 292 112)">${acc(k, 292 - 34, 112 - 34 * ACCART.mono.ar, 68)}</g>`;
+      else if (k === 'flor') o += acc(k, 98 - 22, 176 - 22 * ACCART.flor.ar, 44);
+    }
+    return { o, rest };
+  }
   const accO = ART.accessories;
   ART.accessories = (p, P) => {
-    const a = (p && p.acc) || {};
-    if (!ent(p) || !a.ear) return accO(p, P);
-    return accO(Object.assign({}, p, { acc: Object.assign({}, a, { ear: null }) }), P) +
-      `<g transform="translate(200 297) scale(.91 1) translate(-200 -285)">${accO(Object.assign({}, p, { acc: { ear: a.ear } }), P + 'e')}</g>`;
+    const g = ent(p) && geo(p);
+    if (!g) return accO(p, P);
+    const { o, rest } = paintedAcc(p, P, g);
+    let v = '';
+    if (Object.keys(rest).length) {
+      const a = Object.assign({}, rest); if (a.ear) { v += `<g transform="translate(200 297) scale(.91 1) translate(-200 -285)">${accO(Object.assign({}, p, { acc: { ear: a.ear } }), P + 'e')}</g>`; delete a.ear; }
+      if (Object.keys(a).length) v += accO(Object.assign({}, p, { acc: a }), P);
+    }
+    return v + o;
   };
-  return { ent, geo, base, preload, setTowel: t => { towelCtx = !!t; }, faceClip: p => { const g = geo(p, true); return g ? [{ d: g.face + ' ' + g.holes + ' ' + g.lipHole, rule: 'evenodd' }] : null; } };
+  return { ent, geo, base, preload, hasTop, canTall, H2, setTowel: t => { towelCtx = !!t; }, setTall: t => { tallCtx = !!t; }, faceClip: p => { const g = geo(p, true); return g ? [{ d: g.face + ' ' + g.holes + ' ' + g.lipHole, rule: 'evenodd' }] : null; } };
 })();

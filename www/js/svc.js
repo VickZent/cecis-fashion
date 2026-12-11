@@ -79,7 +79,7 @@ function startService(c) {
 }
 function fitStage() {
   const w = $('#sv-w'), st = $('#sv-st'); if (!w || !st) return;
-  const s = Math.min((w.clientWidth - 16) / 400, (w.clientHeight - 6) / 520); st.style.width = Math.floor(400 * s) + 'px'; st.style.height = Math.floor(520 * s) + 'px';
+  const H = (ST && ST.H) || 520, s = Math.min((w.clientWidth - 16) / 400, (w.clientHeight - 6) / H); st.style.width = Math.floor(400 * s) + 'px'; st.style.height = Math.floor(H * s) + 'px';
 }
 function renderReq() {
   if (!SV) return; const c = SV.c;
@@ -119,16 +119,17 @@ function finishService() {
   if (!c.svcs.includes('outfit') || p.top.id === 'toalla') { p.top = c.orig.top; if (!c.svcs.includes('outfit')) p.acc = c.orig.acc; }
   p.extras = {};
   const R = scoreService(SV), prevFame = S.fame;
-  const after = ART.toURL(ART.portrait(p, { eyes: 'open', bg: 'mirror' })), before = ART.toURL(ART.portrait(SV.before, { eyes: 'open', bg: 'studio' }));
+  const tall = typeof AIA !== 'undefined' && AIA.canTall(p) && AIA.canTall(SV.before);
+  const after = ART.toURL(ART.portrait(p, { eyes: 'open', bg: 'mirror', tall })), before = ART.toURL(ART.portrait(SV.before, { eyes: 'open', bg: 'studio', tall }));
   S.coins += R.total; S.fame += R.fame; S.served++; S.earned += R.total; if (R.stars === 5) S.stars5++; save();
-  SV = null; CUR = null; showReveal(c, R, before, after, prevFame);
+  SV = null; CUR = null; showReveal(c, R, before, after, prevFame, tall);
 }
 
 /* ---------- revelacion antes / despues ---------- */
-function showReveal(c, R, before, after, prevFame) {
+function showReveal(c, R, before, after, prevFame, tall) {
   const star = i => IC('star', i < R.stars ? 'on' : '').replace('<svg ', `<svg style="animation-delay:${.9 + i * .18}s" `);
   const el = showScreen('reveal', `
-    <div class="rv-stage"><div class="frame" id="rv-f"><img src="${after}" alt="Después"><img class="before" src="${before}" alt="Antes"><span class="lbl" style="left:10px">Antes</span><span class="lbl" style="right:10px">Después</span><div class="handle"></div></div><div class="confetti" id="rv-cf"></div></div>
+    <div class="rv-stage"><div class="frame${tall ? ' tall' : ''}" id="rv-f"><img src="${after}" alt="Después"><img class="before" src="${before}" alt="Antes"><span class="lbl" style="left:10px">Antes</span><span class="lbl" style="right:10px">Después</span><div class="handle"></div></div><div class="confetti" id="rv-cf"></div></div>
     <div class="rv-card">
       <div class="stars">${[0, 1, 2, 3, 4].map(star).join('')}</div>
       <div class="bubble"><b>${esc(c.name)}:</b> ${esc(R.comment)}</div>

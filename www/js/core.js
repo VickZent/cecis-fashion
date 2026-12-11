@@ -118,7 +118,7 @@ const SND = (() => {
 })();
 
 /* ---------- escenario ---------- */
-const VIEWS = { face: { towel: true, eyes: 'closed', bg: 'pillow' }, open: { towel: false, eyes: 'open', bg: 'studio' }, hand: { mode: 'hand' } };
+const VIEWS = { face: { towel: true, eyes: 'closed', bg: 'pillow' }, open: { towel: false, eyes: 'open', bg: 'studio' }, look: { towel: false, eyes: 'open', bg: 'studio', tall: true }, hand: { mode: 'hand' } };
 const PARTS = {
   skin: (p, P) => ART.skinFx(p, P), imp: (p, P) => ART.imperf(p, P), mk: (p, P) => ART.makeup(p, P),
   eyes: (p, P, v) => ART.eyes(p, P, v.eyes !== 'closed'), brows: p => ART.brows(p), lips: (p, P) => ART.lips(p, P),
@@ -127,7 +127,7 @@ const PARTS = {
 let stageN = 0;
 class Stage {
   constructor(el) {
-    this.el = el; this.h = {}; this.lock = false;
+    this.el = el; this.h = {}; this.lock = false; this.H = 520; this.tall = false;
     el.innerHTML = `<img class="ly" data-l="bg" alt=""><svg class="ly" data-l="back" viewBox="0 0 400 520"></svg><img class="ly" data-l="base" alt=""><svg class="ly" data-l="dyn" viewBox="0 0 400 520"></svg><canvas class="ly" data-l="paint" width="600" height="780"></canvas><svg class="ly" data-l="ov" viewBox="0 0 400 520"></svg><div class="ly" data-l="fx"></div><div class="toolC"></div>`;
     ['bg', 'back', 'base', 'dyn', 'paint'].forEach(k => this[k] = el.querySelector(`[data-l="${k}"]`)); this.ovEl = el.querySelector('[data-l="ov"]'); this.fxEl = el.querySelector('[data-l="fx"]');
     this.toolEl = el.querySelector('.toolC'); this.paintC = new Paint(this.paint);
@@ -146,7 +146,7 @@ class Stage {
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
     el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') this.toolEl.classList.remove('on'); });
   }
-  pt(e) { const r = this.el.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 400, y: (e.clientY - r.top) / r.height * 520 }; }
+  pt(e) { const r = this.el.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 400, y: (e.clientY - r.top) / r.height * this.H }; }
   moveTool(pt) {
     if (!this.toolKind) return; const w = this.el.clientWidth / 400;
     this.toolEl.style.transform = `translate(${pt.x * w - 5}px,${pt.y * w - 5}px)`; this.toolEl.classList.add('on');
@@ -156,6 +156,9 @@ class Stage {
   show(p, view) {
     this.p = p; this.v = view; this.P = 'g' + (++stageN) + '_';
     this.el.animate && this.el.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+    // vista alta: el retrato continúa hacia abajo para ver la prenda completa
+    this.tall = !!view.tall && AIA.canTall(p); this.H = this.tall ? AIA.H2 : 520; AIA.setTall(this.tall);
+    this.el.querySelectorAll('svg.ly').forEach(s => s.setAttribute('viewBox', `0 0 400 ${this.H}`)); this.paint.style.display = this.tall ? 'none' : '';
     if (view.mode === 'hand') {
       this.bg.style.display = this.base.style.display = 'none'; this.back.innerHTML = ''; this.renderHand(); return;
     }
@@ -173,12 +176,12 @@ class Stage {
   }
   renderHand(uv) { this.dyn.innerHTML = ART.hand(this.p, this.P, { uv }); }
   part(...ks) {
-    AIA.setTowel(this.v.towel); const g = AIA.geo(this.p);
+    AIA.setTowel(this.v.towel); AIA.setTall(this.tall); const g = AIA.geo(this.p);
     if (g && (ks.includes('back') || ks.includes('hair'))) { const b = this.dyn.querySelector('[data-k="base"]'); if (b) b.innerHTML = AIA.base(g); ks = ks.filter(k => k !== 'back'); }
     ks.forEach(k => { if (k === 'back') { this.back.innerHTML = this.v.towel ? '' : ART.hairBack(this.p, this.P + 'k'); return; } const g = this.dyn.querySelector(`[data-k="${k}"]`); if (g) g.innerHTML = PARTS[k](this.p, this.P, this.v); });
   }
   set(id, op) { this.dyn.querySelectorAll(`#${this.P + id}, [data-o="${this.P + id}"]`).forEach(n => n.setAttribute('opacity', Math.round(op * 1000) / 1000)); }
-  pc(x, y) { return [x / 4 + '%', y / 5.2 + '%']; }
+  pc(x, y) { return [x / 4 + '%', y / (this.H / 100) + '%']; }
   fx(kind, x, y, n = 8) {
     const C = { sparkle: ['#ffffff', '#ffe9a8', '#ffd1e1'], pop: ['#fff3c4', '#f8c9c9', '#ffffff'], puff: ['#ffffff', '#f6eef1'], hair: ['#3a2a22'], laser: ['#7fe3ff', '#ffffff', '#c9f4ff'], dust: ['#f3e3d3', '#ffffff'] }[kind] || ['#fff'];
     for (let i = 0; i < n; i++) {

@@ -159,11 +159,11 @@ STEPS.nails = sv => {
 STEPS.outfit = sv => {
   const p = sv.p;
   return [{
-    id: 'outfit', t: 'Vestuario', view: 'open', tab: 'top', hint: 'Elige ropa y accesorios para la ocasión',
+    id: 'outfit', t: 'Vestuario', view: 'look', tab: 'top', hint: 'Elige ropa y accesorios para la ocasión',
     tray() {
       const tabs = { tabs: [['top', 'Ropa'], ['color', 'Color'], ['ear', 'Aretes'], ['neck', 'Collar'], ['head', 'Cabeza'], ['face', 'Lentes']], cur: this.tab, set: t => { this.tab = t; } };
       let row;
-      if (this.tab === 'top') row = { label: 'Prendas', items: DATA.CLOTHES.map(c => ({ id: c.id, n: c.n, html: `<img src="${clothThumb(c.id)}" alt="">`, owned: ownsCloth(c.id), price: c.price, wanted: wants('top', c.id), on: p.top.id === c.id })), pick: it => { p.top = { id: it.id, c: p.top.id === 'toalla' ? pick(DATA.CLOTH_COLORS) : p.top.c }; ST.part('cl'); ST.fx('sparkle', 200, 470, 10); SND.swish(); stepDone(); } };
+      if (this.tab === 'top') row = { label: 'Prendas', items: DATA.CLOTHES.map(c => ({ id: c.id, n: c.n, html: `<img src="${clothThumb(c.id)}" alt="">`, owned: ownsCloth(c.id), price: c.price, wanted: wants('top', c.id), on: p.top.id === c.id })), pick: it => { p.top = { id: it.id, c: p.top.id === 'toalla' ? pick(DATA.CLOTH_COLORS) : p.top.c }; ST.part('cl'); ST.fx('sparkle', 200, ST.tall ? 580 : 470, 10); SND.swish(); stepDone(); } };
       else if (this.tab === 'color') row = { label: 'Color de la prenda', items: DATA.CLOTH_COLORS.map(c => ({ id: c, n: '', sw: c, on: p.top.c === c })), pick: it => { if (p.top.id === 'toalla') return toast('Primero elige una prenda'); p.top.c = it.id; ST.part('cl'); SND.tap(); } };
       else {
         const slot = this.tab;
