@@ -53,19 +53,27 @@ STEPS.wax = sv => {
     setup() { strips(); this.rr(); },
     rr() { ringsFor(s => s.strip && !s.pulled); },
     tray() { return [{ note: `Zonas listas: ${sp.filter(s => s.pulled).length} de ${sp.length}. Entre más rápido jales, menos duele.` }]; },
-    down(pt) { this.o = pt; this.t0 = performance.now(); this.s = this.done ? null : sp.find(s => s.strip && !s.pulled && dist(pt, s) < s.r + 12) || null; },
+    down(pt) {
+      this.o = pt; this.t0 = performance.now(); this.s = this.done ? null : sp.find(s => s.strip && !s.pulled && dist(pt, s) < s.r + 12) || null;
+      this.g = this.s ? ST.ovEl.querySelector(`[data-sp="${sp.indexOf(this.s)}"]`) : null;
+      if (this.g) { this.g.classList.remove('pop-in'); this.g.style.transition = ''; this.g.style.transformBox = 'fill-box'; this.g.style.transformOrigin = 'center'; }
+    },
     move(pt) {
       if (this.done || !this.s) return; const d = dist(pt, this.o), dt = performance.now() - this.t0;
+      // la banda se estira con el dedo antes de despegarse
+      if (this.g) this.g.style.transform = `translate(${(pt.x - this.o.x) * .3}px,${(pt.y - this.o.y) * .3}px) rotate(${Math.min(1, d / 32) * 4}deg)`;
       if (d < 32) return;
-      if (dt <= 190) { this.pull(this.s, pt.x - this.o.x, pt.y - this.o.y); this.s = null; return; }
-      // muy lento: avisa y vuelve a medir desde aquí
+      if (dt <= 190) { this.pull(this.s, pt.x - this.o.x, pt.y - this.o.y); return; }
+      // muy lento: avisa, la banda regresa y vuelve a medir desde aquí
       this.o = pt; this.t0 = performance.now(); const n = performance.now();
+      if (this.g) { this.g.style.transition = 'transform .15s'; this.g.style.transform = ''; }
       if (n - (this.msg || 0) > 1800) { this.msg = n; toast('¡Más rápido! De un solo tirón'); SND.error(); }
     },
+    up() { if (this.g) { this.g.style.transition = 'transform .2s'; this.g.style.transform = ''; } this.s = null; this.g = null; },
     pull(s, dx, dy) {
-      const i = sp.indexOf(s), g = ST.ovEl.querySelector(`[data-sp="${i}"]`), m = Math.hypot(dx, dy) || 1;
+      const g = this.g, m = Math.hypot(dx, dy) || 1; this.s = null; this.g = null;
       s.pulled = 1; s.red = 1; s.strip = 1;
-      if (g && g.animate) { g.style.transformBox = 'fill-box'; g.style.transformOrigin = 'center'; g.classList.remove('pop-in'); g.animate([{ transform: 'translate(0,0) rotate(0deg)', opacity: 1 }, { transform: `translate(${dx / m * 90}px,${dy / m * 90}px) rotate(${dx > 0 ? 40 : -40}deg)`, opacity: 0 }], { duration: 420, easing: 'ease-in', fill: 'forwards' }).onfinish = () => g.remove(); } else if (g) g.remove();
+      if (g && g.animate) { g.style.transition = ''; g.animate([{ opacity: 1 }, { transform: `translate(${dx / m * 90}px,${dy / m * 90}px) rotate(${dx > 0 ? 40 : -40}deg)`, opacity: 0 }], { duration: 420, easing: 'ease-in', fill: 'forwards' }).onfinish = () => g.remove(); } else if (g) g.remove();
       ST.paintC.wipe(s.x, s.y, s.r + 16, sp.filter(o => o !== s)); ST.part('imp'); ST.fx('hair', s.x, s.y, 7); ST.fx('puff', s.x, s.y, 3);
       SND.rip(pan(s.x)); vibrate(35); this.rr(); redrawTray();
       const n = sp.filter(x => x.pulled).length; prog(n / sp.length); if (n === sp.length) { ST.fx('sparkle', 200, 300, 8); stepDone(); }
