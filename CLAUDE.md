@@ -42,7 +42,9 @@ Juego web de salón de belleza de Vick (usuario de GitHub VickZent). Hablarle si
 
 ## Arte con Gemini (cómo se hizo)
 - Se piden hojas de objetos en una cuadrícula con fondo turquesa liso (#20b2c4). Las partes que deben poder teñirse van en verde puro (#00c800).
-- Un script en Python recorta cada pieza, quita el fondo, separa la capa tintable (`<nombre>_t.webp`) del cuerpo (`<nombre>_b.webp`), calcula el ancla de cada herramienta y regenera `js/toolart.js` y la lista de `sw.js`. Ese script (`tools.py`) NO está en el repo; vive en el espacio de trabajo antiguo. Si se necesita, hay que recrearlo o pedirle a Vick que lo suba.
+- El script `tools/recortar_hojas.py` recorta cada pieza, quita el fondo, separa la capa tintable (`<nombre>_t.webp`) del cuerpo (`<nombre>_b.webp`), calcula el ancla de cada herramienta y regenera `www/js/toolart.js` y la lista de `www/sw.js`. Uso: `python3 tools/recortar_hojas.py <hoja.png> <A|B|C>` (necesita `opencv-python-headless` y `numpy`). Las hojas A y B son de 4x3 piezas y la C de 3x3; para una hoja nueva se añade su lista en `SHEETS` y su tamaño en `GRID`.
+- `tools/tool_meta.json` acumula los datos de todas las piezas. Hay que subirlo al repo después de cada corrida, si no, una corrida futura borraría piezas anteriores de `toolart.js`.
+- La hoja C (cera, banda, calentador, aloe, spray, cepillo, aceite, scrunchie) se cortó con este script; volver a correrlo sobre su PNG deja los archivos idénticos.
 - Gemini entrega las imágenes por descarga del navegador; Vick tiene que aceptar la descarga. Solo se pueden traer a la sesión los archivos `cf_*.png` que se acaban de generar, por ruta exacta.
 
 ## Estado
