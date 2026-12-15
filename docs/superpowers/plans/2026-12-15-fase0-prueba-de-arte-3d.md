@@ -200,3 +200,21 @@ Las referencias muestran jóvenes esbeltas de cabeza redonda y ojos grandes y br
 - [ ] **Step 3: Pintura y luz.** Reflejo en anillo del cabello; ojos con brillo grande y pestañas; rubor y pecas suaves; rugosidad por zonas; luz de relleno cálida.
 - [ ] **Step 4: Todo en verde**, regenerar el tablero, compararlo a ojo con las referencias, mandarlo a Vick y publicar el visor de nuevo.
 - [ ] **Step 5: Commit** por rutas y `task-done` con el comando completo.
+
+### Task 11: Calidad pintada de cara y cabello, ruta A (añadida el 2026-12-15 por la decisión de Vick: "empecemos con A y si no funciona vamos con B")
+
+Vick mostró como meta un modelo de Tripo (cara suave pintada, labios con volumen, párpados sombreados, mechones finos, gargantilla). Ese modelo tiene 4.8 millones de caras; aquí el detalle sale de la TEXTURA y de un mapa de relieve (cero triángulos), no de geometría. Si el resultado no alcanza, sigue la ruta B (clientas de Tripo, spec sección 9).
+
+**Files:**
+- Create: `tools/salon3d/viewer/src/normal_map.js` (`heightToNormal(height, size, strength)` pura, sin DOM), `tools/salon3d/viewer/src/normal_map.test.js`
+- Modify: `tools/salon3d/viewer/src/face_paint.js` (`paintFaceHeight(ctx, size, uv)`; sombreado de contorno y luz en la piel; brillo en los labios), `tools/salon3d/viewer/src/main.js` (`mats.face.normalMap`, `api.faceNormal(name, dx, dy)`), `tools/salon3d/blender/build_character.py` (gargantilla `choker` con el material de los zapatos; mechones sueltos junto a la cara; objetivos de rasgos: mandíbula más angosta, labios más llenos), `tools/salon3d/assets/c1.glb`, `tools/salon3d/qa_viewer.py`
+- Test: `tools/salon3d/viewer/src/normal_map.test.js`, `tools/salon3d/qa_viewer.py`
+
+**Interfaces:**
+- Consumes: `FACE_UV` y `api.landmark`, `api.faceRough`, `api.facePixelRaw`, `api.seek` (tareas 9 y 10).
+- Produces: `heightToNormal(height: Uint8ClampedArray de un canal, size: number, strength: number) -> Uint8ClampedArray RGBA`; `api.faceNormal(name, dx, dy)` devuelve `[r, g, b]` del mapa de relieve junto a un rasgo.
+
+- [ ] **Step 1: Pruebas primero (rojas).** `normal_map.test.js`: altura plana da (128,128,255) en todo el mapa; una rampa en x inclina el rojo de forma simétrica; mayor `strength` inclina más. `qa_viewer.py`: `test_face_has_relief` (el relieve en el borde del labio superior y en el párpado se aparta de plano por más de 20 niveles; en la mejilla queda a ±6 de plano), `test_face_has_contour_shading` (el lado de la nariz es más oscuro que la mejilla en al menos 4 niveles de luminancia y la frente brilla más que la sien), `test_lips_have_a_gloss_spot` (un punto del labio inferior supera en 15 niveles a su borde), `test_neck_has_a_choker` (la malla `choker` existe y rodea el cuello a la altura del hueso `Neck`).
+- [ ] **Step 2: Implementar** `normal_map.js` y el relieve/sombreado pintados; ver las pruebas del visor en verde; `choker` y objetivos de rasgos en el build; `budget.py` ≤ 12000 triángulos (si no cabe, bajar los segmentos de la falda antes que quitar cara o cabello).
+- [ ] **Step 3: Todo en verde**, regenerar el tablero, compararlo con las capturas de Tripo de Vick, mandárselo y publicar el visor de nuevo.
+- [ ] **Step 4: Commit** por rutas y `task-done` con el comando completo.
