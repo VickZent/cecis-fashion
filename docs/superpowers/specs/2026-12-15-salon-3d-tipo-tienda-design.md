@@ -47,7 +47,9 @@ Cómo se construye el 3D (mi decisión, Vick me entregó el cómo):
 - 2. Un motor aparte (Godot o Unity) exportado a web: descartada por ahora. Obligaría a reescribir o incrustar los minijuegos y, en teoría, carga más, pero esto último no lo verifiqué.
 - 3. Generar a las personas con IA de imagen a 3D: descartada para personas (salen como una sola pieza fusionada, no se les cambia la ropa) y reservada para muebles y productos, donde una pieza única sirve. Las condiciones de licencia de los planes gratuitos varían según la fuente: por verificar antes de usarlas.
 
-Cómo se hacen las personas (mi decisión): MakeHuman para cuerpos base (sus exportaciones son CC0, por verificar los activos concretos), Blender para ensamblar y ajustar, y Mixamo para animaciones (gratis con cuenta Adobe, uso comercial permitido, por verificar términos al empezar).
+Cómo se hacen las personas (mi decisión): MakeHuman para cuerpos base, a través de su complemento para Blender (MPFB2), y Blender para ensamblar y ajustar. Mixamo para animaciones (gratis con cuenta Adobe, uso comercial permitido, por verificar términos al empezar).
+
+Verificado el 2026-12-15: el repositorio de MPFB2 declara sus activos (cuerpo base, huesos, texturas) con licencia CC0 y su código con GPL-3, por lo que se usa como herramienta externa y su código no se copia al repositorio del juego. Exige Blender 4.2 o más reciente, y en mi entorno Blender corre como módulo de Python (`bpy` 5.0.1, con Python 3.11). Incluye un esqueleto compatible con Mixamo. Sin verificar todavía: que MPFB2 cree una persona y la exporte desde un script sin interfaz.
 
 ## 5. Lo que Vick decidió
 
@@ -120,15 +122,17 @@ Cada fase termina en algo que Vick puede jugar en su celular, y se aprueba antes
 
 Medido en el celular de Vick con la página de prueba (figuras de relleno, calidad alta, horizontal, lienzo de 1678 por 510): 60 FPS estables con 5 o 6 clientas, de 152 a 204 llamadas de dibujo y de 9.7 a 13.1 mil triángulos. Joystick, mirar, atender, cobrar y tomar productos funcionaron.
 
-Sin medir todavía: la carga alta (8 clientas más), vertical, modelos reales con textura y esqueleto (cuestan más que las figuras de relleno), y la sensación de los controles. Los 60 FPS pueden ser el tope de su pantalla.
+Con la carga alta (unas 17 figuras a la vez), Vick midió 60 FPS con 404 a 416 llamadas de dibujo y de 28.8 a 29.9 mil triángulos. Sobre los controles, Vick dijo que el joystick y la sensibilidad de la cámara se sintieron bien.
 
-Metas de rendimiento (mi propuesta, por confirmar en la fase 0): bajar a unas 100 llamadas de dibujo usando instancias y piezas unidas, y conservar el modo de calidad baja.
+Sin medir todavía: vertical, y modelos reales con textura y esqueleto (cuestan más que las figuras de relleno). Los 60 FPS pueden ser el tope de su pantalla.
+
+Metas de rendimiento (mi propuesta, por confirmar en la fase 0): como el celular de Vick aguantó más de 400 llamadas con figuras de relleno, la meta de unas 100 ya no es urgente. Lo que importa medir es el costo de los modelos reales, usando piezas unidas por clienta, y conservar el modo de calidad baja.
 
 ## 9. Riesgos
 
 - Que el 3D se vea distinto del retrato pintado. Se mide en la fase 0.
 - Rendimiento con modelos reales en celulares de gama media. Se mide en la fase 0 y en cada fase.
-- Arte: cuerpos, ropa y muebles son mucho trabajo y en este entorno Blender no está instalado (por verificar si puedo instalarlo; si no, parte del modelado lo tendría que hacer Vick con otras herramientas).
+- Arte: cuerpos, ropa y muebles son mucho trabajo. Blender corre en mi entorno como módulo de Python, así que el modelado se puede programar, pero falta verificar que MPFB2 funcione sin interfaz; si no funciona, parte del modelado dependería de que Vick use otras herramientas.
 - Variedad: hoy solo hay tres diseños de clienta (c1 a c3). Un salón con mucha gente necesita más; crearlas requiere que Vick lo pida.
 - Licencias de modelos, animaciones y herramientas de IA.
 - Peso de la descarga del salón 3D.
@@ -143,6 +147,6 @@ Metas de rendimiento (mi propuesta, por confirmar en la fase 0): bajar a unas 10
 
 ## 11. Preguntas abiertas para Vick
 
-1. Los controles en tu celular: cómo se sintieron.
+1. Los controles en tu celular: respondida, se sintieron bien.
 2. Permiso para crear clientas nuevas (la fase 1 con tres sería muy repetitiva).
-3. Aceptar que la fase 0 va antes de construir el salón completo.
+3. Aceptar que la fase 0 va antes de construir el salón completo: aprobado por Vick el 2026-12-15, junto con este documento.
