@@ -282,7 +282,7 @@ def add_shell(bm, body, rings, phi0, phi1, segs, weight_fn):
     """Agrega a bm una superficie abierta o cerrada que une anillos elipticos (z, cx, cy, a, b) de arriba a abajo.
 
     phi0..phi1 en radianes (0 = lado +x, pi/2 = atras; adelante es -y). Si cubre 2*pi se cierra. weight_fn(z, x)
-    devuelve {hueso: peso} para cada vertice.
+    devuelve {hueso: peso} para cada vertice.  # weight_fn(z, x, y)
     """
     import math
     dl = bm.verts.layers.deform.verify()
@@ -294,7 +294,7 @@ def add_shell(bm, body, rings, phi0, phi1, segs, weight_fn):
         for j in range(cols):
             phi = phi0 + (phi1 - phi0) * j / segs
             v = bm.verts.new((cx + a * math.cos(phi), cy + b * math.sin(phi), z))
-            for bone, w in weight_fn(z, v.co.x).items():
+            for bone, w in weight_fn(z, v.co.x, v.co.y).items():
                 v[dl][body.vertex_groups[PREFIX + bone].index] = w
             row.append(v)
         grid.append(row)
@@ -364,8 +364,9 @@ def build_layers(bpy, ctx):
     out["top_cuello"] = bm_to_layer(bpy, conform_bm(body, cuello, 0.009), body, arm, "top_cuello", mats["top"])
 
     # --- falda: un cono abierto entre la cintura y arriba de la rodilla; mueve con la cadera y un poco con las piernas
-    def falda_w(z, x):
-        k = 0.55 * clamp01((1.0 - z) / 0.40)
+    def falda_w(z, x, y):
+        # la mitad de adelante sigue a los muslos (se levanta al sentarse); la de atras cuelga de la cadera
+        k = 0.85 * clamp01((1.0 - z) / 0.40) * smoothstep(cy1 + 0.06, cy1 - 0.06, y)
         left = smoothstep(-0.06, 0.06, x)
         if z >= 1.0:
             return {"Hips": 0.7, "Spine": 0.3}
@@ -392,7 +393,7 @@ def build_layers(bpy, ctx):
         t = clamp01((c.y - (hcy - 0.03)) / 0.10)
         return c.z > front + (back - front) * t
 
-    def pelo_w(z, x):
+    def pelo_w(z, x, y):
         t = clamp01((1.47 - z) / 0.17)
         if z < 1.15:
             return {"Spine2": 0.6, "Spine1": 0.4}
@@ -416,6 +417,130 @@ def build_layers(bpy, ctx):
     return out
 
 
+# ---------------------------------------------------------------- animaciones (claves hechas en Blender)
+# Ruta de respaldo de la fase 0: acciones con claves propias, sin descargas ni cuentas. Un movimiento mas tosco que
+# el de Mixamo, pero que usa los mismos huesos `mixamorig:*`, asi que el visor puede cambiar a clips de Mixamo despues.
+# Los giros se definen en los ejes del esqueleto en reposo (x = izquierda de la persona, y = atras, z = arriba) y se
+# convierten al eje local de cada hueso; asi "pierna adelante" o "brazo hacia adentro" no dependen del roll del hueso.
+FPS = 30
+ANIM_FRAMES = {"idle": 90, "walk": 30, "sit": 90}      # largo de cada bucle: 3 s, 1 s (2 pasos), 3 s
+
+
+def build_animations(bpy, ctx):
+    import math
+    from mathutils import Matrix, Quaternion, Vector
+    arm = ctx["armature"]
+    bpy.context.scene.render.fps = FPS                      # sin esto el exportador usa 24 fps y los clips salen 25% mas lentos
+    arm.animation_data_create()
+    bones = {b.name.replace(PREFIX, ""): arm.pose.bones[b.name] for b in arm.data.bones}
+    rest3 = {n: b.bone.matrix_local.to_3x3() for n, b in bones.items()}
+    for b in bones.values():
+        b.rotation_mode = "QUATERNION"
+    AX = {"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}
+
+    def reset():
+        for b in bones.values():
+            b.rotation_quaternion = Quaternion((1, 0, 0, 0))
+            b.location = Vector((0, 0, 0))
+
+    def turn(name, axis_deg, frame):
+        """Gira `name` los grados dados en torno a cada eje del esqueleto: {"x": 20, "y": -5}; y deja la clave."""
+        m = rest3[name]
+        r = Matrix.Identity(3)
+        for ax, deg in axis_deg.items():
+            r = Matrix.Rotation(math.radians(deg), 3, AX[ax]) @ r
+        b = bones[name]
+        b.rotation_quaternion = (m.inverted() @ r @ m).to_quaternion()
+        b.keyframe_insert("rotation_quaternion", frame=frame)
+
+    def move(name, dz, dy, frame):
+        """Desplaza el hueso en el espacio del esqueleto (metros) y deja la clave."""
+        b = bones[name]
+        b.location = rest3[name].inverted() @ Vector((0, dy, dz))
+        b.keyframe_insert("location", frame=frame)
+
+    def side_pair(fn, frame):
+        for side, sign in (("Left", 1), ("Right", -1)):
+            fn(side, sign, frame)
+
+    COMMON = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"] + [
+        side + part for side in ("Left", "Right") for part in ("Shoulder", "Arm", "ForeArm", "UpLeg", "Leg", "Foot")]
+
+    def base(f):
+        """Clave de reposo en todos los huesos que usa algun clip, para que ningun clip deje huesos sin clave."""
+        for name in COMMON:
+            turn(name, {}, f)
+        move("Hips", 0.0, 0.0, f)
+
+    def idle(f):
+        t = 2 * math.pi * f / ANIM_FRAMES["idle"]
+        breath = math.sin(t)
+        turn("Spine1", {"x": -1.2 * breath}, f)
+        turn("Spine2", {"x": -1.6 * breath}, f)
+        turn("Head", {"x": 1.0 * breath, "z": 2.0 * math.sin(t / 3 + 1)}, f)
+        turn("Hips", {"y": 1.2 * math.sin(t), "z": 0.8 * math.sin(t)}, f)
+        move("Hips", 0.003 * breath, 0.0, f)
+
+        def arms(side, sign, f):
+            turn(side + "Shoulder", {"y": sign * 2 * breath}, f)
+            turn(side + "Arm", {"y": sign * (24 + 1.0 * breath), "x": 4.0}, f)
+            turn(side + "ForeArm", {"x": -14.0 - 1.5 * breath}, f)
+        side_pair(arms, f)
+
+    def walk(f):
+        t = 2 * math.pi * f / ANIM_FRAMES["walk"]
+        turn("Hips", {"z": 6 * math.sin(t), "y": -3 * math.sin(t)}, f)
+        move("Hips", 0.014 * math.cos(2 * t), 0.0, f)
+        turn("Spine1", {"z": -5 * math.sin(t), "x": 2}, f)
+        turn("Spine2", {"z": -4 * math.sin(t)}, f)
+        turn("Head", {"z": 4 * math.sin(t)}, f)
+
+        def legs(side, sign, f):
+            ph = t if sign > 0 else t + math.pi            # una pierna va media vuelta atras de la otra
+            fwd = 26 * math.sin(ph)                        # cadera: positivo = pierna adelante
+            knee = 4 + 22 * (1 + math.sin(ph + math.pi / 2)) / 2 * (1 if math.cos(ph) > -0.3 else 0.3)
+            turn(side + "UpLeg", {"x": -fwd, "y": sign * 2}, f)
+            turn(side + "Leg", {"x": knee}, f)
+            turn(side + "Foot", {"x": 0.5 * fwd - 0.3 * knee}, f)
+            turn(side + "Arm", {"y": sign * 22, "x": 20 * math.sin(ph)}, f)     # el brazo va contrario a su pierna
+            turn(side + "ForeArm", {"x": -18 - 10 * (1 + math.sin(ph + math.pi)) / 2}, f)
+        side_pair(legs, f)
+
+    def sit(f):
+        t = 2 * math.pi * f / ANIM_FRAMES["sit"]
+        breath = math.sin(t)
+        move("Hips", -0.38, 0.0, f)                         # la cadera baja a la altura del asiento
+        turn("Hips", {"x": 0.0}, f)
+        turn("Spine", {"x": 0.0}, f)
+        turn("Spine1", {"x": -1.0 * breath}, f)
+        turn("Spine2", {"x": -1.5 * breath}, f)
+        turn("Head", {"x": 1.0 * breath}, f)
+
+        def limbs(side, sign, f):
+            turn(side + "UpLeg", {"x": -85.0, "y": sign * 4}, f)      # muslo casi horizontal hacia adelante
+            turn(side + "Leg", {"x": 85.0}, f)                        # pantorrilla vertical
+            turn(side + "Foot", {"x": 0.0}, f)
+            turn(side + "Arm", {"y": sign * 40, "x": -15.0}, f)
+            turn(side + "ForeArm", {"x": -40.0 - 1.0 * breath}, f)    # manos descansando sobre los muslos
+        side_pair(limbs, f)
+
+    out = {}
+    for name, fn in (("idle", idle), ("walk", walk), ("sit", sit)):
+        reset()
+        act = bpy.data.actions.new(name)
+        arm.animation_data.action = act
+        for f in range(0, ANIM_FRAMES[name] + 1, 2):
+            base(f)
+            fn(f)
+        arm.animation_data.action = None
+        track = arm.animation_data.nla_tracks.new()
+        track.name = name
+        track.strips.new(name, 0, act)
+        out[name] = act
+    reset()                                                 # el esqueleto se exporta en su pose de reposo
+    return out
+
+
 def export_glb(bpy, path):
     bpy.ops.object.select_all(action="DESELECT")
     for o in bpy.context.scene.objects:
@@ -426,7 +551,8 @@ def export_glb(bpy, path):
         use_selection=True,
         export_apply=False,
         export_skins=True,
-        export_animations=False,
+        export_animations=True,
+        export_animation_mode="NLA_TRACKS",
         export_yup=True,
         export_draco_mesh_compression_enable=True,
         export_draco_mesh_compression_level=6,
@@ -440,14 +566,14 @@ def main(argv):
     ap.add_argument("--mpfb-data", default=os.environ.get("MPFB2_DATA", DEFAULT_DATA))
     ap.add_argument("--body-tris", type=int, default=6000, help="triangulos del cuerpo tras la reduccion")
     args = ap.parse_args(argv)
-    if args.until == "anim":
-        sys.exit("la etapa 'anim' todavia no esta implementada")
 
     import bpy
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ctx = build_body(bpy, args.mpfb_data, args.body_tris)
     if args.until in ("layers", "anim"):
         ctx["layers"] = build_layers(bpy, ctx)
+    if args.until == "anim":
+        ctx["actions"] = build_animations(bpy, ctx)
     out = os.path.abspath(args.out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     export_glb(bpy, out)

@@ -30,7 +30,9 @@ esos archivos de datos. Ningun archivo de este repositorio deriva del codigo de 
 
     /home/claude/work/blender/venv/bin/python blender/build_character.py --until body --out assets/c1.glb
 
-Opciones: `--until body|layers|anim` (por ahora solo `body`), `--body-tris 6000`, `--mpfb-data RUTA`.
+Opciones: `--until body|layers|anim` (cada etapa incluye las anteriores), `--body-tris 6000`, `--mpfb-data RUTA`.
+
+La version completa de `assets/c1.glb` se genera con `--until anim`.
 
 ### Como se arma
 
@@ -66,3 +68,24 @@ Donde pintar la cara en la textura del material `face`. Las coordenadas estan en
   decimetro hacia arriba y hacia el lado). Quien pinte la cara (tarea 6) debe dibujar los rasgos rotados con `up` y
   con esas escalas.
 - Las posiciones de cejas y boca son estimaciones; se revisan a ojo en las tareas 6 y 7.
+
+### Capas (`--until layers`)
+
+Seis mallas con peso a los mismos huesos y su propio material de color liso: `hair_long`, `hair_short`, `top_tirantes`,
+`top_cuello`, `bottom_falda`, `shoes` (materiales `hair`, `top`, `bottom`, `shoes`; con `skin` y `face` suman 6).
+
+- Zapatos, blusas y casquete del cabello se recortan del cuerpo ya reducido, se inflan unos milimetros sobre la normal y
+  heredan sus pesos. Las caras se eligen por el hueso dominante de sus vertices y por altura.
+- La falda y las cortinas del cabello (largo hasta media espalda, corto hasta la barbilla) son superficies de anillos
+  elipticos con pesos por altura. En la falda solo la mitad de adelante sigue a los muslos (para que se levante al
+  sentarse); la de atras cuelga de la cadera.
+- Limite conocido: la malla del cuerpo es gruesa, asi que los bordes de las blusas salen algo dentados; en la fase 1 la
+  ropa se modela aparte.
+
+### Animaciones (`--until anim`)
+
+Ruta de respaldo del plan (sin Mixamo): tres acciones con claves hechas en Blender, `idle` (3 s, respiracion), `walk`
+(1 s, dos pasos, en su lugar) y `sit` (3 s, sentada de cara adelante), todas en bucle a 30 fps. Los giros se definen en
+los ejes del esqueleto en reposo y se convierten al eje local de cada hueso, de modo que no dependen del roll de los huesos.
+Los tres clips tienen clave en los mismos huesos. `sit` baja la cadera 0.38 m: el origen del personaje debe quedar a la
+altura del suelo y la silla se coloca con el asiento a 0.45 m, centrado en la cadera. Mas detalles y licencias: `LICENSES.md`.

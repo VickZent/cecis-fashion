@@ -35,6 +35,10 @@ def test_c1_layer_materials():
     assert 5 <= inspect_glb(str(C1))["materials"] <= 6
 
 
+def test_c1_has_three_animations():
+    assert inspect_glb(str(C1))["animations"] == ["idle", "sit", "walk"]
+
+
 def test_face_uv_centers_in_unit_square():
     uv = json.loads((ASSETS / "c1.face_uv.json").read_text(encoding="utf-8"))
     for key in ("eye_l", "eye_r", "brow_l", "brow_r", "mouth"):
