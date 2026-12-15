@@ -161,3 +161,22 @@ Causa encontrada en el tablero: la UV de la cara de MakeHuman ocupa solo un cuar
 - [ ] **Step 3: Pintura de la cara y del cabello** en el visor (ojos grandes con pestañas y brillo, párpado, nariz, rubor, labios, cejas con degradado; mechones con puntas transparentes). Sin emojis ni caras fotográficas; colores de `ART`.
 - [ ] **Step 4: Todo en verde** (`python3 -m pytest -q`, `node --test`, `node build.mjs`, `python3 qa_viewer.py`), regenerar el tablero, revisarlo a ojo contra el retrato y mandarlo a Vick; publicar el visor de nuevo (mismo artefacto).
 - [ ] **Step 5: Commit** por rutas y anotar en el ledger `Task 8: complete` con `task-done`.
+
+### Task 9: Pulido del modelo 3D (añadida el 2026-12-15 por el pedido de Vick: "Sigue puliendo el modelo 3d")
+
+Defectos vistos en el tablero de la tarea 8: zapatos con dedos marcados, la falda deja ver los muslos de pie, caminando y sobre todo sentada, la blusa de cuello y sus mangas con borde dentado, pestañas que flotan sobre la línea del párpado, un trazo oscuro del rabillo del ojo que cruza la sien (los triángulos del borde de la cara estiraban la textura) y la boca algo triste.
+
+**Files:**
+- Modify: `tools/salon3d/blender/build_character.py` (zapatos como envolvente convexa del pie; falda con el frente siguiendo a los muslos; blusa de cuello geométrica con planos de corte en mangas y cuello; UV de la nuca que se desliza al borde en vez de saltar a una esquina), `tools/salon3d/assets/c1.glb`, `tools/salon3d/assets/c1.face_uv.json`
+- Modify: `tools/salon3d/viewer/src/face_paint.js` (pestañas pegadas a la línea, rabillo corto, pliegue suave, comisuras de la boca arriba), `tools/salon3d/viewer/src/main.js` (APIs de prueba `cast`, `castMany`, `bonePos`, `faceImage`, `seek`)
+- Test: `tools/salon3d/qa_viewer.py`
+
+**Interfaces:**
+- Consumes: `api.play(name)`, `api.view(name)`, `api.setPerson(p)` (tarea 6).
+- Produces: `api.cast(origin, dir)` → `{mat, p}` del primer objeto visible; `api.castMany(rays)` → lista de lo mismo; `api.bonePos(suffix)` → posición mundial del hueso cuyo nombre termina en `suffix`; `api.faceImage()` → data URL de la textura pintada de la cara; `api.seek(clip, frac)` detiene el reloj y deja al personaje en la fracción `frac` de la animación.
+
+- [ ] **Step 1: Pruebas primero (deben fallar con el modelo de la tarea 8).** En `qa_viewer.py`: (a) `test_shoes_have_a_smooth_toe_outline`: a 1.2, 2 y 3 cm del suelo, rayos cada 5 mm sobre la punta del pie izquierdo no tienen hundimientos de más de 2 mm; (b) `test_standing_and_walking_skirt_wraps_the_thighs`: de pie y en ocho poses de la caminata, rayos horizontales desde el frente sobre cada muslo tocan la falda y no la piel; (c) `test_seated_skirt_covers_the_thighs`: sentada, rayos verticales sobre cada muslo (de 15 a 27 cm de la cadera) tocan la falda primero; (d) `test_short_sleeve_ends_in_a_clean_ring`: las mangas de la blusa de cuello terminan en un anillo limpio (el borde varía menos de 4 % del largo del brazo).
+- [ ] **Step 2: Modelo.** Zapatos: envolvente convexa de los vértices del pie por debajo de 9.5 cm, inflada 8 mm. Falda: el frente sigue a los muslos desde 10 cm bajo la cadera (peso 0.97), seis anillos, 36 segmentos. Blusa de cuello: selección geométrica del brazo (tubo de radio 8.5 cm), mangas cortadas con un plano normal al brazo al 40 % y cuello con un plano horizontal a 1.43 m. UV de la nuca: la `u` se desliza al borde de piel lisa de su lado entre `mid_y + 0.015` y `mid_y + 0.065` (no salta a una esquina). Reconstruir `assets/c1.glb`; `budget.py` pasa (12000 triángulos).
+- [ ] **Step 3: Pintura de la cara.** Pestañas sueltas que nacen dentro de la línea gruesa y se abren hacia afuera; rabillo de 6 cm de UV; pliegue del párpado a 26 % de opacidad; comisuras de la boca 0.026 dm arriba.
+- [ ] **Step 4: Todo en verde** (`python3 -m pytest -q`, `node --test`, `node build.mjs`, `python3 qa_viewer.py`), regenerar el tablero, revisarlo a ojo y mandarlo a Vick; publicar el visor de nuevo (mismo artefacto).
+- [ ] **Step 5: Commit** por rutas y anotar en el ledger `Task 9: complete` con `task-done`.

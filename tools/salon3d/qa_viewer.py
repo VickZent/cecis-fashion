@@ -8,6 +8,8 @@ import base64
 import contextlib
 import functools
 import http.server
+import json
+import math
 import os
 import re
 import sys
@@ -178,6 +180,104 @@ def test_hair_covers_the_whole_scalp(chrome):
             page.wait_for_timeout(300)
             assert page.evaluate("window.__salon3d.scalpMisses()") == [], style
             assert errors == []
+
+
+def _play(page, clip, ms=1500):
+    page.evaluate("window.__salon3d.play('%s')" % clip)
+    page.wait_for_timeout(ms)
+
+
+def test_shoes_have_a_smooth_toe_outline(chrome):
+    # Los zapatos son una forma lisa, no el pie con cada dedo marcado: a 1.2, 2 y 3 cm del suelo, el perfil de la punta (rayos
+    # hacia atras desde delante, uno cada 5 mm a lo ancho) no tiene hundimientos de mas de 2 mm entre vecinos.
+    with open_viewer(chrome) as (page, errors):
+        _play(page, "idle")
+        toe_x = page.evaluate("window.__salon3d.bonePos('LeftToeBase')")[0]
+        for y in (0.012, 0.02, 0.03):
+            rays = [[[toe_x + i * 0.005, y, 0.6], [0, 0, -1]] for i in range(-9, 10)]
+            hits = page.evaluate("window.__salon3d.castMany(%s)" % json.dumps(rays))
+            zs = [h["p"][2] for h in hits if h and h["mat"] == "shoes"]
+            assert len(zs) >= 12, (y, zs)
+            for a, b, c in zip(zs, zs[1:], zs[2:]):
+                assert b - (a + c) / 2 >= -0.002, (y, [round(z * 1000) for z in zs])
+        assert errors == []
+
+
+def test_standing_and_walking_skirt_wraps_the_thighs(chrome):
+    # De pie, y en ocho poses del ciclo de la caminata, un rayo horizontal desde el frente, en una cuadricula sobre cada muslo (a +-6 cm
+    # de su eje), toca la falda y no la piel: con el frente de la falda mas corto que el muslo salian aberturas en forma de lente.
+    # De pie se mide de 10 a 26 cm de la cadera; caminando, de 10 a 20: al adelantar la pierna el dobladillo del frente sube unos
+    # 10 cm junto con el muslo (la falda gira con la pierna) y deja ver el muslo mas abajo, que es la falda corta, no una abertura.
+    with open_viewer(chrome) as (page, errors):
+        # de pie y ocho poses repartidas del ciclo de la caminata (el reloj se detiene en cada una: asi la medicion es siempre igual)
+        for clip, frac in [("idle", 0.0)] + [("walk", i / 8) for i in range(8)]:
+            page.evaluate("window.__salon3d.seek('%s', %s)" % (clip, frac))
+            for leg, knee in (("LeftUpLeg", "LeftLeg"), ("RightUpLeg", "RightLeg")):
+                h = page.evaluate("window.__salon3d.bonePos('%s')" % leg)
+                k = page.evaluate("window.__salon3d.bonePos('%s')" % knee)
+                rays = []
+                span = sum((b - a) ** 2 for a, b in zip(h, k)) ** 0.5
+                for d in [0.10 + 0.02 * i for i in range(9 if clip == 'idle' else 6)]:   # hacia la rodilla (la falda llega a ~35 cm)
+                    p = [h[i] + (k[i] - h[i]) * d / span for i in range(3)]
+                    for dx in (-0.06, -0.03, 0, 0.03, 0.06):
+                        rays.append([[p[0] + dx, p[1], p[2] + 0.6], [0, 0, -1]])
+                hits = page.evaluate("window.__salon3d.castMany(%s)" % json.dumps(rays))
+                bad = [(round(r[0][1], 2), round(r[0][0], 2), x and x["mat"]) for r, x in zip(rays, hits) if not x or x["mat"] != "bottom"]
+                assert bad == [], (clip, frac, leg, bad[:6])
+        assert errors == []
+
+
+def test_seated_skirt_covers_the_thighs(chrome):
+    # Sentada, el primer objeto que toca un rayo vertical sobre cada muslo (de 15 a 27 cm de la cadera hacia la rodilla) es la
+    # falda: antes la falda colgaba recta desde la cintura y el muslo asomaba por delante.
+    with open_viewer(chrome) as (page, errors):
+        _play(page, "sit")
+        hip = page.evaluate("window.__salon3d.bonePos('LeftUpLeg')")
+        rays = [[[sx * abs(hip[0]), 2.0, hip[2] + d], [0, -1, 0]] for sx in (1, -1) for d in (0.15, 0.19, 0.23, 0.27)]
+        hits = page.evaluate("window.__salon3d.castMany(%s)" % json.dumps(rays))
+        assert [h and h["mat"] for h in hits] == ["bottom"] * 8, [h and h["mat"] for h in hits]
+        assert errors == []
+
+
+def _unit(v):
+    n = sum(c * c for c in v) ** 0.5
+    return [c / n for c in v]
+
+
+def test_short_sleeve_ends_in_a_clean_ring(chrome):
+    # La manga de la blusa de cuello es un tubo completo (sin huecos en el hombro) que termina en un anillo limpio: a lo largo del
+    # brazo, donde la tela deja paso a la piel es casi la misma distancia en todo el contorno exterior (antes quedaban huecos y
+    # dientes de varios centimetros). Los rayos van hacia el eje del brazo desde 13 direcciones del lado de afuera, con cabello corto.
+    with open_viewer(chrome) as (page, errors):
+        page.evaluate("window.__salon3d.setPerson({top: {id: 'cuello'}, hair: {style: 'bob', len: 0}})")
+        _play(page, "idle")
+        a0 = page.evaluate("window.__salon3d.bonePos('LeftArm')")
+        a1 = page.evaluate("window.__salon3d.bonePos('LeftForeArm')")
+        axis = _unit([b - a for a, b in zip(a0, a1)])
+        length = sum((b - a) ** 2 for a, b in zip(a0, a1)) ** 0.5
+        out = [1, 0, 0]                                       # hacia afuera del cuerpo (la izquierda del personaje es +x)
+        dot = sum(o * x for o, x in zip(out, axis))
+        u = _unit([o - dot * x for o, x in zip(out, axis)])
+        w = [axis[1] * u[2] - axis[2] * u[1], axis[2] * u[0] - axis[0] * u[2], axis[0] * u[1] - axis[1] * u[0]]
+        ts = [0.20 + 0.01 * i for i in range(0, 36)]           # de 20 % a 55 % del brazo, cada 1 % (~2.3 mm)
+        angles = [math.radians(d) for d in range(-90, 91, 15)]
+        rays, index = [], []
+        for ai, th in enumerate(angles):
+            radial = [math.cos(th) * u[i] + math.sin(th) * w[i] for i in range(3)]
+            for t in ts:
+                centre = [a0[i] + axis[i] * length * t for i in range(3)]
+                rays.append([[centre[i] + radial[i] * 0.2 for i in range(3)], [-radial[i] for i in range(3)]])
+                index.append((ai, t, centre, radial))
+        hits = page.evaluate("window.__salon3d.castMany(%s)" % json.dumps(rays))
+        ends, first = {}, {}
+        for (ai, t, centre, radial), h in zip(index, hits):
+            if h and h["mat"] == "top" and sum((h["p"][i] - centre[i]) * radial[i] for i in range(3)) <= 0.09:     # tela pegada al brazo, no el torso
+                ends[ai] = max(ends.get(ai, 0), t)
+                first.setdefault(ai, t)
+        assert len(ends) == len(angles) and max(first.values()) <= 0.21, (ends, first)     # la tela cubre todo el contorno desde el hombro
+        spread = max(ends.values()) - min(ends.values())
+        assert spread <= 0.04, {round(math.degrees(a)): round(ends[i], 2) for i, a in enumerate(angles)}
+        assert errors == []
 
 
 if __name__ == "__main__":

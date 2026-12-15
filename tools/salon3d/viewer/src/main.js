@@ -410,12 +410,26 @@ async function main() {
   api.drawCalls = () => renderer.info.render.calls;
   api.triangles = () => renderer.info.render.triangles;
   api.play = play;
+  // Para las pruebas: detiene el reloj y deja al personaje principal en la fraccion `frac` (0 a 1) de la animacion `name`,
+  // asi una pose de la caminata se mide siempre igual, sin depender de cuanto tardo la captura.
+  api.seek = (name, frac) => {
+    play(name);
+    frozen = true;
+    const a = main_.actions[name];
+    main_.mixer.stopAllAction();
+    a.reset().play();
+    a.time = a.getClip().duration * frac;
+    main_.mixer.update(0);
+    main_.current = a;
+    main_.holder.updateMatrixWorld(true);
+  };
   api.view = setView;
   api.setPerson = setPerson;
   api.clones = (n) => { setClones(n); pressed($("#clones"), (b) => Number(b.dataset.n) === count); };
   api.hipsPose = () => { const p = hipsBone.position, q = hipsBone.quaternion; return [p.x, p.y, p.z, q.x, q.y, q.z, q.w]; };
   // Pixel de la textura de la cara: en el centro de un rasgo, o desplazado (dx hacia la izquierda del personaje, dy hacia
   // arriba, en decimetros). facePixelRaw lee un pixel por coordenadas del lienzo.
+  api.faceImage = () => faceCtx.canvas.toDataURL("image/png");
   api.facePixelRaw = (x, y) => {
     const d = faceCtx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
     return [d[0], d[1], d[2]];
@@ -448,6 +462,22 @@ async function main() {
     }
     return misses;
   };
+  // Para las pruebas: primer objeto que toca un rayo (origen y direccion en el mundo) y posicion de un hueso.
+  api.cast = (o, d) => {
+    main_.holder.updateMatrixWorld(true);
+    const meshes = [];
+    main_.root.traverseVisible((m) => { if (m.isMesh) meshes.push(m); });
+    const rc = new THREE.Raycaster(new THREE.Vector3(...o), new THREE.Vector3(...d).normalize());
+    const hit = rc.intersectObjects(meshes, false)[0];
+    return hit ? { mat: [].concat(hit.object.material)[0].name, p: hit.point.toArray() } : null;
+  };
+  api.castMany = (rays) => rays.map(([o, d]) => api.cast(o, d));
+  api.bonePos = (name) => {
+    main_.holder.updateMatrixWorld(true);
+    let found = null;
+    main_.root.traverse((o) => { if (o.isBone && o.name.endsWith(name) && !found) found = o; });
+    return found ? found.getWorldPosition(new THREE.Vector3()).toArray() : null;
+  };
   api.screenBox = () => {
     main_.holder.updateMatrixWorld(true);
     camera.updateMatrixWorld(true);
@@ -463,11 +493,11 @@ async function main() {
 
   /* ---------- bucle ---------- */
   const hud = $("#hud");
-  let last = performance.now(), frames = 0, acc = 0, fps = 0;
+  let last = performance.now(), frames = 0, acc = 0, fps = 0, frozen = false;
   function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    for (const ch of chars) ch.mixer.update(dt);
+    if (!frozen) for (const ch of chars) ch.mixer.update(dt);
     const targetZ = sitting ? SIT_Z : 0;       // el principal camina hacia la silla para sentarse
     main_.z += (targetZ - main_.z) * (1 - Math.exp(-8 * dt));
     main_.holder.position.z = main_.z;

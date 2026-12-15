@@ -141,8 +141,8 @@ function eye(ctx, side, iris, skin) {
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(...c.up[3]);
-  ctx.quadraticCurveTo(c.up[3][0] + 0.05 * side, 0.075, c.up[3][0] + 0.095 * side, 0.115);
-  ctx.lineWidth = 0.03;
+  ctx.quadraticCurveTo(c.up[3][0] + 0.03 * side, c.up[3][1] + 0.02, c.up[3][0] + 0.06 * side, c.up[3][1] + 0.05);
+  ctx.lineWidth = 0.028;
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(...c.low[0]);
@@ -150,27 +150,31 @@ function eye(ctx, side, iris, skin) {
   ctx.lineWidth = 0.014;
   ctx.strokeStyle = rgba("#4a2a26", 0.55);
   ctx.stroke();
-  // Pestanas sueltas.
-  ctx.lineWidth = 0.014;
+  // Pestanas sueltas: nacen dentro de la linea gruesa (no flotan encima), crecen hacia el extremo externo y se abren
+  // en abanico hacia afuera y arriba.
+  ctx.lineWidth = 0.016;
   ctx.strokeStyle = LASH;
-  for (let i = 0; i < 7; i++) {
-    const t = 0.3 + i * 0.1;
+  for (let i = 0; i < 6; i++) {
+    const t = 0.34 + i * 0.12;
     const p = bez(c.up[0], c.up[1], c.up[2], c.up[3], t);
     const q = bez(c.up[0], c.up[1], c.up[2], c.up[3], t + 0.02);
-    const nx = -(q[1] - p[1]), ny = q[0] - p[0];                // normal a la curva
-    const n = Math.hypot(nx, ny) || 1;
-    const dir = ny >= 0 ? 1 : -1;
+    const tx = q[0] - p[0], ty = q[1] - p[1], tn = Math.hypot(tx, ty) || 1;
+    let nx = -ty / tn, ny = tx / tn;
+    if (ny < 0) { nx = -nx; ny = -ny; }                              // la normal apunta hacia arriba
+    const len = 0.05 + 0.03 * (i / 5);
+    const bx = p[0] - nx * 0.012, by = p[1] - ny * 0.012;            // base dentro de la linea gruesa
+    const ex = p[0] + nx * len + (tx / tn) * 0.03, ey = p[1] + ny * len + (ty / tn) * 0.03;
     ctx.beginPath();
-    ctx.moveTo(p[0], p[1]);
-    ctx.quadraticCurveTo(p[0] + (nx / n) * dir * 0.04 + 0.02 * side, p[1] + (ny / n) * dir * 0.05, p[0] + (nx / n) * dir * 0.06 + 0.04 * side, p[1] + (ny / n) * dir * 0.09);
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(p[0] + nx * len * 0.55, p[1] + ny * len * 0.55 + 0.004, ex, ey);
     ctx.stroke();
   }
   // Pliegue del parpado.
   ctx.beginPath();
-  ctx.moveTo(IN * side * 0.6, 0.12);
-  ctx.bezierCurveTo(-0.08 * side, 0.27, 0.16 * side, 0.29, OUT * side * 0.95, 0.12);
-  ctx.lineWidth = 0.013;
-  ctx.strokeStyle = rgba(mix(skin.shade, "#2a1410", 0.35), 0.5);
+  ctx.moveTo(IN * side * 0.6, 0.14);
+  ctx.bezierCurveTo(-0.08 * side, 0.29, 0.16 * side, 0.31, OUT * side * 0.9, 0.15);
+  ctx.lineWidth = 0.011;
+  ctx.strokeStyle = rgba(mix(skin.shade, "#2a1410", 0.35), 0.26);
   ctx.stroke();
 }
 
@@ -244,14 +248,14 @@ function nose(ctx, skin) {
 }
 
 function mouth(ctx, lip) {
-  const w = 0.3;
+  const w = 0.3, cy = 0.026;                                                            // comisuras arriba: gesto neutro con un asomo de sonrisa
   const deep = mix(lip, "#3a1418", 0.14), light = mix(lip, "#ffffff", 0.2), line = mix(lip, "#3a1418", 0.5);
   radial(ctx, 0, -0.16, 0.3, 0.06, mix(lip, "#3a1418", 0.4), 0.14);                    // sombra bajo el labio
   // Labio inferior.
   ctx.beginPath();
-  ctx.moveTo(-w, 0);
-  ctx.bezierCurveTo(-0.15, -0.012, 0.15, -0.012, w, 0);
-  ctx.bezierCurveTo(0.2, -0.125, -0.2, -0.125, -w, 0);
+  ctx.moveTo(-w, cy);
+  ctx.bezierCurveTo(-0.15, -0.012, 0.15, -0.012, w, cy);
+  ctx.bezierCurveTo(0.2, -0.125, -0.2, -0.125, -w, cy);
   const lo = ctx.createLinearGradient(0, 0, 0, -0.11);
   lo.addColorStop(0, lip);
   lo.addColorStop(1, light);
@@ -259,17 +263,17 @@ function mouth(ctx, lip) {
   ctx.fill();
   // Labio superior con arco de cupido.
   ctx.beginPath();
-  ctx.moveTo(-w, 0);
-  ctx.bezierCurveTo(-0.2, 0.065, -0.1, 0.125, -0.04, 0.115);
+  ctx.moveTo(-w, cy);
+  ctx.bezierCurveTo(-0.2, 0.075, -0.1, 0.125, -0.04, 0.115);
   ctx.quadraticCurveTo(0, 0.09, 0.04, 0.115);
-  ctx.bezierCurveTo(0.1, 0.125, 0.2, 0.065, w, 0);
-  ctx.bezierCurveTo(0.15, -0.012, -0.15, -0.012, -w, 0);
+  ctx.bezierCurveTo(0.1, 0.125, 0.2, 0.075, w, cy);
+  ctx.bezierCurveTo(0.15, -0.012, -0.15, -0.012, -w, cy);
   ctx.fillStyle = deep;
   ctx.fill();
   radial(ctx, 0, -0.06, 0.13, 0.03, "#ffffff", 0.42);                                    // brillo del labio inferior
   ctx.beginPath();
-  ctx.moveTo(-w, 0);
-  ctx.bezierCurveTo(-0.15, -0.012, 0.15, -0.012, w, 0);
+  ctx.moveTo(-w, cy);
+  ctx.bezierCurveTo(-0.15, -0.012, 0.15, -0.012, w, cy);
   ctx.lineWidth = 0.016;
   ctx.lineCap = "round";
   ctx.strokeStyle = rgba(line, 0.75);

@@ -200,14 +200,20 @@ def build_body(bpy, data_dir, target_tris):
     head_idx = {i for poly in obj.data.polygons if poly.material_index == 1 for i in poly.vertices}
     head_pts = [obj.data.vertices[i].co for i in head_idx]
     project, per_m = face_projection(head_pts)
-    back_y = sum(c.y for c in head_pts) / len(head_pts) + 0.02
+    mid_y = sum(c.y for c in head_pts) / len(head_pts)
     uv_data = obj.data.uv_layers.active.data
     for poly in obj.data.polygons:
         if poly.material_index != 1:
             continue
         for li, vi in zip(poly.loop_indices, poly.vertices):
             co = obj.data.vertices[vi].co
-            uv_data[li].uv = (0.02, 0.02) if co.y > back_y else project(co.x, co.z)
+            u, v = project(co.x, co.z)
+            # de la mitad de la cabeza hacia atras la UV se desliza (suave, no de golpe) hacia el borde de su lado, que es piel
+            # lisa; con un salto a una esquina, los triangulos del borde estiraban pestanas y ceja en una raya. Solo se mueve u:
+            # asi el estiramiento queda en la fila del vertice y detras de las sienes, donde ya no hay pintura
+            t = smoothstep(mid_y + 0.015, mid_y + 0.065, co.y)
+            cu = 0.97 if co.x >= 0 else 0.03
+            uv_data[li].uv = (u + (cu - u) * t, v)
 
     # armadura
     obj.parent = arm
@@ -237,6 +243,7 @@ def smoothstep(a, b, x):
 
 
 ARM_BONES = {"LeftArm", "RightArm", "LeftForeArm", "RightForeArm"}
+FOREARM_BONES = {"LeftForeArm", "RightForeArm", "LeftHand", "RightHand"}
 
 
 def votes(f, dom, bones):
@@ -362,9 +369,28 @@ def build_layers(bpy, ctx):
     neck_z = bone("Neck").head_local.z
     out = {}
 
-    # --- zapatos: la zona del pie del cuerpo, inflada
-    bm = conform_bm(body, lambda f: all(dom.get(v.index) in FOOT_BONES for v in f.verts) and cen(f).z < 0.10, 0.006)
-    out["shoes"] = bm_to_layer(bpy, bm, body, arm, "shoes", mats["shoes"])
+    # --- zapatos: la envolvente convexa de cada pie (sin dedos marcados), un poco inflada y abierta arriba para el tobillo
+    import bmesh
+    SHOE_TOP = 0.095
+    shoes = bmesh.new()
+    for side in (1, -1):
+        foot = conform_bm(body, lambda f: all(dom.get(v.index) in FOOT_BONES for v in f.verts) and cen(f).z < SHOE_TOP and cen(f).x * side > 0, 0.0)
+        pts = [v for v in foot.verts if v.co.z < SHOE_TOP]
+        hull = bmesh.ops.convex_hull(foot, input=pts, use_existing_faces=False)
+        # solo queda la envolvente: se borran las caras originales y los vertices sueltos
+        hull_faces = [g for g in hull["geom"] if isinstance(g, bmesh.types.BMFace)]
+        outer = [f for f in foot.faces if f not in hull_faces]
+        bmesh.ops.delete(foot, geom=outer, context="FACES_ONLY")
+        loose = [v for v in foot.verts if not v.link_faces]
+        bmesh.ops.delete(foot, geom=loose, context="VERTS")
+        foot.verts.ensure_lookup_table()
+        foot.faces.ensure_lookup_table()
+        bmesh.ops.delete(foot, geom=[f for f in foot.faces if f.normal.z > 0.85 and f.calc_center_median().z > SHOE_TOP - 0.01], context="FACES")
+        foot.normal_update()
+        for v in foot.verts:
+            v.co += v.normal * 0.008
+        shoes = merge_bm(shoes, foot)
+    out["shoes"] = bm_to_layer(bpy, shoes, body, arm, "shoes", mats["shoes"])
 
     # --- blusa de tirantes: el torso entre la cintura y la axila, mas dos tirantes sobre los hombros. Se seleccionan
     # las caras con holgura y los bordes se cortan con planos: asi el escote y los tirantes salen rectos, no en dientes de sierra.
@@ -383,37 +409,57 @@ def build_layers(bpy, ctx):
         out["top_tirantes"] = merge_bm(out["top_tirantes"], strap)
     out["top_tirantes"] = bm_to_layer(bpy, out["top_tirantes"], body, arm, "top_tirantes", mats["top"])
 
-    # --- blusa de cuello: torso hasta el cuello y mangas cortas (40% del brazo)
+    # --- blusa de cuello: torso hasta el cuello y mangas cortas. Cada manga se elige con holgura y se corta con un plano
+    # perpendicular al brazo al 40 % de su largo: el borde de la manga sale como un anillo limpio, no en dientes.
+    SLEEVE_END = 0.40
     arms = {1: bone("LeftArm"), -1: bone("RightArm")}
 
-    def sleeve(f):
-        c = cen(f)
-        side = 1 if c.x >= 0 else -1
-        b = arms[side]
-        if votes(f, dom, {b.name.replace(PREFIX, "")}) < 2:
-            return False
+    def arm_along(f, b, radius=0.085):
+        """Posicion de la cara a lo largo del brazo (0 = hombro, 1 = codo) si esta dentro del tubo del brazo (del hombro, -0.35, al
+        codo, 1.2); si no, None. Es geometrico (no por hueso dominante): las caras de las costillas que pesan con el brazo siguen
+        siendo torso."""
         axis = b.tail_local - b.head_local
-        return (c - b.head_local).dot(axis) / axis.length_squared <= 0.40
+        rel = cen(f) - b.head_local
+        along = rel.dot(axis) / axis.length_squared
+        return along if -0.35 <= along <= 1.2 and (rel - axis * along).length <= radius else None
 
-    def cuello(f):
-        return torso_face(f, dom, 0.98, 1.435) or sleeve(f)
-    out["top_cuello"] = bm_to_layer(bpy, conform_bm(body, cuello, 0.009), body, arm, "top_cuello", mats["top"])
+    COLLAR_Z = 1.43
+
+    def shirt_keep(f):
+        alongs = [a for a in (arm_along(f, b) for b in arms.values()) if a is not None]
+        if alongs:
+            return any(a <= SLEEVE_END + 0.07 for a in alongs)      # el resto del brazo no lleva tela
+        c = cen(f)
+        return 0.98 <= c.z <= COLLAR_Z + 0.07 and abs(c.x) <= 0.26 and votes(f, dom, FOREARM_BONES) < 2
+    shirt = conform_bm(body, shirt_keep, 0.009)
+    for b in arms.values():                                   # primero las mangas (los cortes usan las marcas internas de bmesh)
+        faces = [f for f in shirt.faces if (arm_along(f, b) is not None) and arm_along(f, b) <= SLEEVE_END + 0.07]
+        geom = list(faces) + list({e for f in faces for e in f.edges}) + list({v for f in faces for v in f.verts})
+        bmesh.ops.bisect_plane(shirt, geom=geom, dist=1e-6, plane_co=b.head_local + (b.tail_local - b.head_local) * SLEEVE_END,
+                               plane_no=b.tail_local - b.head_local, clear_outer=True)
+    cut_plane(shirt, (0, 0, COLLAR_Z), (0, 0, 1), False)      # el cuello termina en un anillo horizontal
+    out["top_cuello"] = bm_to_layer(bpy, shirt, body, arm, "top_cuello", mats["top"])
 
     # --- falda: un cono abierto entre la cintura y arriba de la rodilla; mueve con la cadera y un poco con las piernas
     def falda_w(z, x, y):
-        # la mitad de adelante sigue a los muslos (se levanta al sentarse); la de atras cuelga de la cadera
-        k = 0.85 * clamp01((1.0 - z) / 0.40) * smoothstep(cy1 + 0.06, cy1 - 0.06, y)
-        left = smoothstep(-0.06, 0.06, x)
+        # el frente de la falda sigue a los muslos desde unos 10 cm bajo la cadera (se levanta al sentarse y cubre las piernas);
+        # los lados y la parte de atras cuelgan de la cadera
         if z >= 1.0:
             return {"Hips": 0.7, "Spine": 0.3}
+        front = smoothstep(cy1 + 0.02, cy1 - 0.10, y)
+        k = 0.97 * clamp01((0.98 - z) / 0.12) * front
+        left = smoothstep(-0.08, 0.08, x)
         return {"Hips": 1 - k, "LeftUpLeg": k * left, "RightUpLeg": k * (1 - left)}
     hips = {"Hips", "Spine", "LeftUpLeg", "RightUpLeg"}
     cx0, cy0, a0, b0 = slab_ellipse(body, dom, 1.05, hips, 0.03)
     cx1, cy1, a1, b1 = slab_ellipse(body, dom, 0.93, hips, 0.06)   # la cadera mas ancha; margen para que no asome la piel
-    rings = [(1.05, cx0, cy0, a0 + 0.015, b0 + 0.02), (0.95, cx1, cy1, a1 + 0.03, b1 + 0.035),
-             (0.80, cx1, cy1, a1 * 1.12 + 0.03, b1 * 1.18 + 0.035), (0.60, cx1, cy1, a1 * 1.30 + 0.03, b1 * 1.40 + 0.035)]
+    # el vuelo (A) crece hacia los lados y atras; el frente baja un poco menos para que al sentarse suba con los muslos, pero
+    # siempre los envuelve de pie (con el frente mas recortado los muslos asomaban por delante)
+    rings = [(1.05, cx0, cy0, a0 + 0.015, b0 + 0.02), (0.97, cx1, cy1, a1 + 0.03, b1 + 0.035),
+             (0.90, cx1, cy1 + 0.006, a1 * 1.06 + 0.03, b1 * 1.08 + 0.035), (0.80, cx1, cy1 + 0.012, a1 * 1.12 + 0.03, b1 * 1.16 + 0.035),
+             (0.70, cx1, cy1 + 0.018, a1 * 1.21 + 0.03, b1 * 1.26 + 0.035), (0.58, cx1, cy1 + 0.026, a1 * 1.32 + 0.03, b1 * 1.37 + 0.035)]
     bm = conform_bm(body, lambda f: False, 0.0)
-    add_shell(bm, body, rings, 0.0, 2 * math.pi, 28, falda_w)
+    add_shell(bm, body, rings, 0.0, 2 * math.pi, 36, falda_w)
     out["bottom_falda"] = bm_to_layer(bpy, bm, body, arm, "bottom_falda", mats["bottom"])
 
     # --- cabello: cascaron propio (no un recorte del cuerpo) con UV: u = vuelta a la cabeza empezando por atras
