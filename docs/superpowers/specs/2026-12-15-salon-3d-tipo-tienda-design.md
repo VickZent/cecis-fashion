@@ -112,6 +112,7 @@ Como en TCG: reponen estantes, hacen servicios y cobran, según el puesto que el
 Cada fase termina en algo que Vick puede jugar en su celular, y se aprueba antes de pasar a la siguiente.
 
 - Fase 0, prueba de arte (mi decisión): una clienta modelada por capas con esqueleto, caminar, sentarse y reposo, dentro de un salón de prueba, comparada con su retrato pintado. Define el proceso de arte, las licencias y el costo real en el celular de Vick. Termina con su visto bueno al look.
+  Estado (2026-12-15): construida y verificada en pruebas; falta la medicion en el celular de Vick y su veredicto sobre el look (ver 8 y 11).
 - Fase 1, salón y flujo de clientas: local 1 en 3D, nombrar el salón, abrir y cerrar, sala de espera, sillas, mostrador y caja, recorrido completo con los minijuegos existentes, lavar cabello nuevo, probador con vestido 3D y calificación.
 - Fase 2, celular, mercancía y estantes: el celular, compra de mercancía, estantes para vender, clientas que compran productos, muebles, decoración y ropa.
 - Fase 3, consumibles: los servicios gastan el inventario y se pueden acabar a mitad de servicio.
@@ -128,14 +129,36 @@ Sin medir todavía: vertical, y modelos reales con textura y esqueleto (cuestan 
 
 Metas de rendimiento (mi propuesta, por confirmar en la fase 0): como el celular de Vick aguantó más de 400 llamadas con figuras de relleno, la meta de unas 100 ya no es urgente. Lo que importa medir es el costo de los modelos reales, usando piezas unidas por clienta, y conservar el modo de calidad baja.
 
+### Lo que enseñó la prueba de arte (fase 0, 2026-12-15)
+
+Ruta de arte elegida por Vick: **ruta B**. Solo se leen los DATOS de MPFB2 (licencia CC0: malla base, huesos y pesos de Mixamo) y todo el código es propio; no se ejecuta ni se copia código de MPFB2 (GPL-3). Blender corre sin interfaz como módulo de Python (`bpy` 5.0.1), así que el modelado se programa y se repite. Las animaciones `idle`, `walk` y `sit` son claves propias hechas en Blender, no vienen de Mixamo: no arrastran licencia y se pueden cambiar por clips de Mixamo después, porque usan los mismos nombres de hueso. Licencias y fechas de verificación: `tools/salon3d/LICENSES.md`.
+
+Hechos verificados (en pruebas, no en el celular):
+- Clienta c1: 9349 triángulos, 52 huesos, 6 materiales, 3 animaciones, 7 mallas; el `.glb` pesa 228,968 bytes con compresión Draco (presupuesto: 12000 triángulos, 65 huesos, 6 materiales, 900,000 bytes).
+- Una clienta se dibuja con 7 llamadas de dibujo (cuerpo y cabello tienen dos piezas cada uno), no con una: con 17 clientas son unas 262 con sombras.
+- Peso nuevo que el 3D agrega al juego: el visor empaquetado con Three.js pesa 657 KB (168 KB comprimido), el decodificador Draco 192 KB en WebAssembly (63 KB comprimido) más 58 KB de envoltorio, y cada clienta 229 KB. El juego hoy pesa menos de 3 MB al inicio; esto hay que cargarlo solo al entrar al salón 3D, nunca al inicio.
+- Cuidado con la multitud: 17 clientas de 9349 triángulos son unos 159 mil, contra 29.9 mil medidos con figuras de relleno. Para las clientas de fondo hará falta una versión con menos triángulos.
+- Cara: se pinta con código en una textura (cejas, ojos, boca) a partir de la persona del juego, y la piel Porcelana a Ébano se ve bien (sin caras negras ni quemadas).
+- El visor funciona con y sin WebGL2 (muestra un aviso), con el decodificador Draco en WebAssembly o en JavaScript, y en vertical y horizontal; 8 pruebas en navegador lo verifican.
+- Los cuadros por segundo medidos aquí no valen (el entorno dibuja por software): la cifra real sale del celular de Vick.
+
+Lo que se ve, a ojo, en el tablero de comparación con el retrato pintado (honesto):
+- El 3D queda por debajo del retrato pintado: parece maniquí, con rasgos pintados planos, ojos pequeños y sin sombra de nariz.
+- El borde de las blusas y el flequillo salen dentados porque la malla del cuerpo es gruesa; el cabello son cáscaras planas.
+- Hay un parche de piel en una sien, entre el casquete y la cortina del cabello.
+- Los zapatos son bultos oscuros; sentada, la falda se amontona y las manos flotan.
+- Proporciones, caminar y sentarse sí se ven bien.
+
+Medición pendiente en el celular de Vick (la hace él con el enlace del visor): FPS, llamadas de dibujo y triángulos con 1, 6 y 17 clientas, calidad alta y baja, vertical y horizontal.
+
 ## 9. Riesgos
 
-- Que el 3D se vea distinto del retrato pintado. Se mide en la fase 0.
-- Rendimiento con modelos reales en celulares de gama media. Se mide en la fase 0 y en cada fase.
-- Arte: cuerpos, ropa y muebles son mucho trabajo. Blender corre en mi entorno como módulo de Python, así que el modelado se puede programar, pero falta verificar que MPFB2 funcione sin interfaz; si no funciona, parte del modelado dependería de que Vick use otras herramientas.
+- Que el 3D se vea distinto del retrato pintado. **Confirmado en parte:** hoy queda claramente por debajo del retrato (ver 8). Depende del veredicto de Vick; opciones si no pasa: más pintura en la textura de la cara, cabello y ropa modelados aparte, o cambiar de enfoque antes de la fase 1.
+- Rendimiento con modelos reales en celulares de gama media. Falta la medición en el celular de Vick (ver 8); el riesgo principal son los 9349 triángulos por clienta en multitudes.
+- Arte: cuerpos, ropa y muebles son mucho trabajo. **Resuelto para el cuerpo:** Blender corre sin interfaz y los datos de MPFB2 (CC0) bastan, sin usar su código (ruta B). Sigue abierto el mismo trabajo para ropa, muebles y mercancía.
 - Variedad: hoy solo hay tres diseños de clienta (c1 a c3). Un salón con mucha gente necesita más; crearlas requiere que Vick lo pida.
-- Licencias de modelos, animaciones y herramientas de IA.
-- Peso de la descarga del salón 3D.
+- Licencias de modelos, animaciones y herramientas de IA. **Verificadas para lo usado en la fase 0** (`tools/salon3d/LICENSES.md`); Mixamo y las herramientas de IA se revisan de nuevo antes de usarlos.
+- Peso de la descarga del salón 3D. Medido: unos 0.9 MB de motor más 229 KB por clienta distinta (ver 8); se carga solo al entrar al salón.
 - Que sea demasiado grande: por eso las fases.
 
 ## 10. Para quien construya
@@ -150,3 +173,4 @@ Metas de rendimiento (mi propuesta, por confirmar en la fase 0): como el celular
 1. Los controles en tu celular: respondida, se sintieron bien.
 2. Permiso para crear clientas nuevas (la fase 1 con tres sería muy repetitiva).
 3. Aceptar que la fase 0 va antes de construir el salón completo: aprobado por Vick el 2026-12-15, junto con este documento.
+4. Veredicto sobre el look del 3D de la fase 0 y mediciones en su celular: pendiente (el tablero y el visor se le entregaron el 2026-12-15).

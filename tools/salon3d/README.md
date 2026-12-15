@@ -89,3 +89,28 @@ Ruta de respaldo del plan (sin Mixamo): tres acciones con claves hechas en Blend
 los ejes del esqueleto en reposo y se convierten al eje local de cada hueso, de modo que no dependen del roll de los huesos.
 Los tres clips tienen clave en los mismos huesos. `sit` baja la cadera 0.38 m: el origen del personaje debe quedar a la
 altura del suelo y la silla se coloca con el asiento a 0.45 m, centrado en la cadera. Mas detalles y licencias: `LICENSES.md`.
+
+## Visor, pruebas y tablero (tareas 5 a 7)
+
+Todo corre desde `tools/salon3d`. Dependencias (una vez): `npm install` (Three.js 0.187.0 y esbuild 0.28.2).
+
+    python3 -m pytest -q                 # presupuesto y activos (12 pruebas)
+    (cd viewer/src && node --test)       # de la persona del juego a las capas 3D (8 pruebas)
+    node build.mjs                       # empaqueta el visor en dist/ (carpeta ignorada por git)
+    python3 qa_viewer.py                 # 8 pruebas en Chrome real con WebGL por software
+
+- `viewer/src/person_layers.js`: `personToLayers(p, art)` decide que capas y colores usa una persona del juego.
+- `viewer/src/face_paint.js`: pinta cejas, ojos y boca de la persona en la textura de la cara.
+- `viewer/src/main.js`: escena, camara, animaciones, clones (`clones(n)` = clientas en total) y el contador de FPS, llamadas
+  de dibujo y triangulos. La pagina expone `window.__salon3d` para las pruebas.
+- Respaldos de carga: si el servidor no entrega el decodificador WebAssembly de Draco se usa el de JavaScript; si no
+  sirve `.glb`, se lee `c1.glb.txt` (base64, lo genera `build.mjs`).
+- Los cuadros por segundo que dan estas pruebas **no valen** (Chrome dibuja por software en este entorno): el numero real
+  sale del celular.
+
+### Tablero de comparacion (`board/make_board.py`)
+
+    python3 board/make_board.py          # escribe board/tablero.png (ignorado por git)
+
+Pone el retrato pintado de la clienta junto al 3D (reposo, caminando, sentada, pieles Porcelana y Ebano) y, abajo,
+la cara pintada contra las caras 3D de cerca. Es la base para el visto bueno del look.
