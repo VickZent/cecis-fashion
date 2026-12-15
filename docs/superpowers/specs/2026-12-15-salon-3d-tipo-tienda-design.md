@@ -149,7 +149,7 @@ Lo que se ve, a ojo, en el tablero de comparación con el retrato pintado (hones
 - Los zapatos son bultos oscuros; sentada, la falda se amontona y las manos flotan.
 - Proporciones, caminar y sentarse sí se ven bien.
 
-Medición pendiente en el celular de Vick (la hace él con el enlace del visor): FPS, llamadas de dibujo y triángulos con 1, 6 y 17 clientas, calidad alta y baja, vertical y horizontal.
+Medición pendiente en el celular de Vick (la hace él con el enlace del visor, junto con la versión mejorada de cara y cabello): FPS, llamadas de dibujo y triángulos con 1, 6 y 17 clientas, calidad alta y baja, vertical y horizontal.
 
 ## 9. Riesgos
 
@@ -173,4 +173,4 @@ Medición pendiente en el celular de Vick (la hace él con el enlace del visor):
 1. Los controles en tu celular: respondida, se sintieron bien.
 2. Permiso para crear clientas nuevas (la fase 1 con tres sería muy repetitiva).
 3. Aceptar que la fase 0 va antes de construir el salón completo: aprobado por Vick el 2026-12-15, junto con este documento.
-4. Veredicto sobre el look del 3D de la fase 0 y mediciones en su celular: pendiente (el tablero y el visor se le entregaron el 2026-12-15).
+4. Veredicto sobre el look del 3D de la fase 0: **no todavía** (2026-12-15). Vick pidió mejorar antes la cara y el cabello (más pintura en la textura, cabello modelado aparte) y ver el resultado; las mediciones en su celular se piden junto con la versión mejorada, para no medir dos veces.

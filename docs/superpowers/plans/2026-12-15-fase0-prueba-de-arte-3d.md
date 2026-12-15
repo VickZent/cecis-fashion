@@ -141,3 +141,23 @@
 - [ ] **Step 4: Pedir a Vick las mediciones** en su celular: capturas del HUD en vertical y en horizontal con 1, 6 y 17 clones, con calidad alta y baja. Con ellas se escribe en la sección 8 del documento de diseño el costo real por clienta (triángulos, llamadas de dibujo, FPS, peso descargado) y se ajusta el presupuesto de `DEFAULT_BUDGET` si hace falta.
 - [ ] **Step 5: Actualizar el documento de diseño y las licencias** con lo que se verificó (ruta de MPFB2 elegida, de dónde salieron las animaciones, términos de Mixamo con fecha, peso del `.glb`), cerrar o reescribir los riesgos de la sección 9 que la fase resolvió, y poner el resultado de la compuerta: el visto bueno o no de Vick al look. Si es no, anotar qué cambia (más pintura en la textura, otra proporción, otro enfoque) antes de la fase 1.
 - [ ] **Step 6: Commit.** `git add -- docs/superpowers/specs/2026-12-15-salon-3d-tipo-tienda-design.md tools/salon3d/LICENSES.md tools/salon3d/README.md && git commit -m "Fase 0: resultados de la prueba de arte y decision de look" -- docs/superpowers/specs/2026-12-15-salon-3d-tipo-tienda-design.md tools/salon3d/LICENSES.md tools/salon3d/README.md`
+
+### Task 8: Cara y cabello mejorados (añadida el 2026-12-15 por el veredicto de Vick: "antes mejora la cara y el cabello y me lo vuelves a mostrar")
+
+Causa encontrada en el tablero: la UV de la cara de MakeHuman ocupa solo un cuarto de la textura (los ojos salen de unos 18 px) y el cabello es un casquete recortado del cuerpo grueso, sin UV ni textura (flequillo dentado y un parche de piel en la sien).
+
+**Files:**
+- Modify: `tools/salon3d/blender/build_character.py` (UV frontal de la cara que llena la textura; cabello como cascarón propio con UV), `tools/salon3d/assets/c1.glb`, `tools/salon3d/assets/c1.face_uv.json`
+- Modify: `tools/salon3d/viewer/src/face_paint.js` (cara pintada con más detalle), `tools/salon3d/viewer/src/main.js`
+- Create: `tools/salon3d/viewer/src/hair_paint.js` (textura de mechones por código)
+- Test: `tools/salon3d/test_assets.py`, `tools/salon3d/qa_viewer.py`
+
+**Interfaces:**
+- Consumes: `personToLayers(p, art)` (tarea 5): `layers.hair.color`, `layers.hair.mesh`, `layers.skin.{base,lip}`.
+- Produces: `c1.face_uv.json` con las mismas claves (`eye_l`, `eye_r`, `brow_l`, `brow_r`, `mouth`, `up`, `uv_per_dm_up`, `uv_per_dm_side`) más `nose`; la UV de la cara es una proyección frontal, así que `up` = [0, -1] y las dos escalas son iguales. `hair_long` y `hair_short`: una sola primitiva con `TEXCOORD_0` (u = vuelta alrededor de la cabeza, v = 0 en la coronilla y 1 en la punta). `paintHair(ctx, size, colour)` dibuja mechones con transparencia en las puntas.
+
+- [ ] **Step 1: Pruebas primero (deben fallar).** En `test_assets.py`: (a) los rasgos de `c1.face_uv.json` caen entre 0.05 y 0.95 de la textura y `uv_per_dm_side` >= 0.35 (la cara llena la textura); (b) `hair_long` y `hair_short` tienen una sola primitiva con `TEXCOORD_0` y material `hair`. En `qa_viewer.py`: (c) en la vista de cara, los dos lados de la cabeza tienen la misma cantidad de píxeles de cabello (±20 %: sin parche de piel en una sien); (d) el centro del ojo es el iris y 0.17 dm hacia afuera hay blanco (los ojos miden lo que deben).
+- [ ] **Step 2: UV frontal y cabello propio** en `build_character.py`; reconstruir `assets/c1.glb` con `--until anim`; `budget.py` debe seguir pasando (12000 triángulos).
+- [ ] **Step 3: Pintura de la cara y del cabello** en el visor (ojos grandes con pestañas y brillo, párpado, nariz, rubor, labios, cejas con degradado; mechones con puntas transparentes). Sin emojis ni caras fotográficas; colores de `ART`.
+- [ ] **Step 4: Todo en verde** (`python3 -m pytest -q`, `node --test`, `node build.mjs`, `python3 qa_viewer.py`), regenerar el tablero, revisarlo a ojo contra el retrato y mandarlo a Vick; publicar el visor de nuevo (mismo artefacto).
+- [ ] **Step 5: Commit** por rutas y anotar en el ledger `Task 8: complete` con `task-done`.
