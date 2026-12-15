@@ -18,7 +18,11 @@ import math
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # body_shape.py vive al lado de este archivo
+import body_shape  # noqa: E402
+
 DEFAULT_DATA = "/home/claude/work/blender/mpfb2/src/mpfb/data"
+BODY_HEIGHT_DM = 16.66      # estatura de la malla base (1.666 m): se conserva al darle forma, el armado usa alturas absolutas
 BODY_VERTS = 13380          # los primeros vertices de base.obj son el cuerpo; el resto es geometria de ayuda
 SCALE = 0.1                 # decimetros de MakeHuman a metros
 STAGES = ["body", "layers", "anim"]
@@ -106,6 +110,7 @@ def face_landmarks(V, faces_by_group, ground, project, per_m):
     }.items():
         u, v_up = at(x, dz)
         out[key] = [round(u, 4), round(1.0 - v_up, 4)]
+    out["eye_y"] = round(eye_z, 4)                                    # altura del centro de los ojos sobre el piso (m), para las pruebas del visor
     out["up"] = [0, -1]
     out["uv_per_dm_up"] = out["uv_per_dm_side"] = round(per_m * SCALE, 4)
     return out
@@ -128,6 +133,10 @@ def make_material(bpy, name, hex_color, roughness=0.6):
 def build_body(bpy, data_dir, target_tris):
     from mathutils import Vector
     V, VT, faces_by_group = read_obj(os.path.join(data_dir, "3dobjs", "base.obj"))
+    if os.environ.get("CECI_SHAPE", "on") != "off":     # forma del cuerpo: ver body_shape.py (CECI_SHAPE=off arma la malla base tal cual)
+        V = body_shape.shape_vertices(V, data_dir, json.loads(os.environ["CECI_SHAPE_SPEC"]) if os.environ.get("CECI_SHAPE_SPEC") else None)
+        V = body_shape.fit_height(V, BODY_VERTS, BODY_HEIGHT_DM)
+        V = body_shape.soften_bust(V, body_shape.neighbors_of(faces_by_group, BODY_VERTS), BODY_VERTS)      # sin el piquito del pezon bajo la blusa
     body_faces = faces_by_group["body"]
     ground = -min(V[i][1] for i in range(BODY_VERTS)) * SCALE
 
@@ -312,11 +321,11 @@ def cut_plane(bm, point, normal, keep_positive=True):
                            clear_inner=keep_positive, clear_outer=not keep_positive)
 
 
-def add_shell(bm, body, rings, phi0, phi1, segs, weight_fn):
+def add_shell(bm, body, rings, phi0, phi1, segs, weight_fn, radial_fn=None):
     """Agrega a bm una superficie abierta o cerrada que une anillos elipticos (z, cx, cy, a, b) de arriba a abajo.
 
-    phi0..phi1 en radianes (0 = lado +x, pi/2 = atras; adelante es -y). Si cubre 2*pi se cierra. weight_fn(z, x)
-    devuelve {hueso: peso} para cada vertice.  # weight_fn(z, x, y)
+    phi0..phi1 en radianes (0 = lado +x, pi/2 = atras; adelante es -y). Si cubre 2*pi se cierra. weight_fn(z, x, y)
+    devuelve {hueso: peso} para cada vertice. radial_fn(z, phi), si se da, devuelve metros extra de radio (los pliegues).
     """
     import math
     dl = bm.verts.layers.deform.verify()
@@ -327,7 +336,8 @@ def add_shell(bm, body, rings, phi0, phi1, segs, weight_fn):
         row = []
         for j in range(cols):
             phi = phi0 + (phi1 - phi0) * j / segs
-            v = bm.verts.new((cx + a * math.cos(phi), cy + b * math.sin(phi), z))
+            e = radial_fn(z, phi) if radial_fn else 0.0
+            v = bm.verts.new((cx + (a + e) * math.cos(phi), cy + (b + e) * math.sin(phi), z))
             for bone, w in weight_fn(z, v.co.x, v.co.y).items():
                 v[dl][body.vertex_groups[PREFIX + bone].index] = w
             row.append(v)
@@ -338,14 +348,14 @@ def add_shell(bm, body, rings, phi0, phi1, segs, weight_fn):
             bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j2], grid[i][j2]))
 
 
-def bm_to_layer(bpy, bm, body, arm, name, material):
-    """Convierte bm en un objeto hijo de la armadura, con los grupos de vertices del cuerpo y su material."""
+def bm_to_layer(bpy, bm, body, arm, name, material, smooth=True):
+    """Convierte bm en un objeto hijo de la armadura, con los grupos de vertices del cuerpo y su material (smooth=False: caras planas)."""
     import bmesh
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
-    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+    mesh.polygons.foreach_set("use_smooth", [smooth] * len(mesh.polygons))
     mesh.materials.append(material)
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(obj)
@@ -459,8 +469,10 @@ def build_layers(bpy, ctx):
              (0.90, cx1, cy1 + 0.006, a1 * 1.06 + 0.03, b1 * 1.08 + 0.035), (0.80, cx1, cy1 + 0.012, a1 * 1.12 + 0.03, b1 * 1.16 + 0.035),
              (0.70, cx1, cy1 + 0.018, a1 * 1.21 + 0.03, b1 * 1.26 + 0.035), (0.58, cx1, cy1 + 0.026, a1 * 1.32 + 0.03, b1 * 1.37 + 0.035)]
     bm = conform_bm(body, lambda f: False, 0.0)
-    add_shell(bm, body, rings, 0.0, 2 * math.pi, 36, falda_w)
-    out["bottom_falda"] = bm_to_layer(bpy, bm, body, arm, "bottom_falda", mats["bottom"])
+    PLEATS, PLEAT_DEPTH = 16, 0.022                      # pliegues de cuchillo: 16 alrededor, hasta 2.2 cm de profundidad en el dobladillo (hacia afuera)
+    pleat = lambda z, phi: PLEAT_DEPTH * clamp01((1.0 - z) / 0.4) * 0.5 * (1 + math.cos(PLEATS * phi))
+    add_shell(bm, body, rings, 0.0, 2 * math.pi, 64, falda_w, pleat)
+    out["bottom_falda"] = bm_to_layer(bpy, bm, body, arm, "bottom_falda", mats["bottom"], smooth=False)      # caras planas: los pliegues se ven
 
     # --- cabello: cascaron propio (no un recorte del cuerpo) con UV: u = vuelta a la cabeza empezando por atras
     # (0.5 = frente), v = 0 en la coronilla y 1 en la punta. La textura de mechones se pinta en el visor.
@@ -473,12 +485,13 @@ def build_layers(bpy, ctx):
             return {"Spine2": 0.6, "Spine1": 0.4}
         return {"Head": 1 - t, "Spine2": t} if t < 1 else {"Spine2": 1.0}
 
-    def head_ring(z, extra):
+    def head_ring(z, extra, min_half_width=0.0):
+        """Anillo de la cabeza a la altura z, con `extra` de holgura; min_half_width evita que el cabello se estreche en la mandibula."""
         cx, cy, a, b = slab_ellipse(body, dom, z, {"Head"})
-        return (z, cx, cy, a + extra, b + extra)
+        return (z, cx, cy, max(a + extra, min_half_width), b + extra)
 
     def torso_ring(z, extra):
-        cx, cy, a, b = slab_ellipse(body, dom, z, {"Neck", "Spine2", "LeftShoulder", "RightShoulder"}, 0.03)
+        cx, cy, a, b = slab_ellipse(body, dom, z, {"Neck", "Spine1", "Spine2", "LeftShoulder", "RightShoulder"}, 0.03)
         return (z, cx, cy, a + extra, b + extra)
 
     chin = eye_z - 0.09
@@ -487,8 +500,21 @@ def build_layers(bpy, ctx):
             (top_z + 0.018, crown[1], crown[2], crown[3] * 0.32, crown[4] * 0.32),
             (top_z + 0.004, crown[1], crown[2], crown[3] * 0.68, crown[4] * 0.68),
             crown, head_ring(top_z - 0.06, 0.022), head_ring(eye_z + 0.02, 0.022), head_ring(eye_z - 0.03, 0.028),
-            head_ring(chin, 0.03)]
-    larga = dome + [torso_ring(1.42, 0.03), torso_ring(1.34, 0.03), torso_ring(1.22, 0.035), torso_ring(1.12, 0.04)]
+            head_ring(chin, 0.03, 0.100)]
+    def smooth_drape(r_chin, torso):
+        """El cabello largo cae de la cabeza a la espalda sin estrecharse en el cuello: cada anillo del torso es al menos
+        la recta entre el anillo de la barbilla y el ultimo (atras y a los lados; el frente sigue al torso)."""
+        z_end = torso[-1][0]
+        out_rings = []
+        for z, cx, cy, a, b in torso:
+            t = (r_chin[0] - z) / (r_chin[0] - z_end)
+            lerp = lambda k: r_chin[k] + (torso[-1][k] - r_chin[k]) * t
+            back = max(cy + b, lerp(2) + lerp(4))
+            front = cy - b
+            out_rings.append((z, cx, (back + front) / 2, max(a, lerp(3)), (back - front) / 2))
+        return out_rings
+
+    larga = dome + smooth_drape(dome[-1], [torso_ring(1.42, 0.03), torso_ring(1.34, 0.03), torso_ring(1.22, 0.035), torso_ring(1.12, 0.04)])
     corta = dome
     hairline = eye_z + 0.09
 
@@ -502,11 +528,24 @@ def build_layers(bpy, ctx):
                 return tuple(r0[k] + (r1[k] - r0[k]) * t for k in range(1, 5))
         return rings[-1][1:]
 
+    BANG_ABOVE_EYE, BANG_NEAR_PART = 0.048, 0.075                           # el flequillo en cortina: 7.5 cm sobre el ojo junto a la raya, 4.8 cm hacia las sienes
+
     def hem(style, dth):
         """Altura donde termina el cabello en la columna que esta dth radianes del frente."""
         end = chin if style == "corta" else 1.22 - 0.12 * smoothstep(math.radians(90), math.radians(150), dth)
-        arc = hairline - 0.035 + 0.047 * (1 - smoothstep(0, math.radians(50), dth))      # linea del cabello en arco: mas alta en la raya, baja hacia las sienes
-        return arc + (end - arc) * smoothstep(math.radians(50), math.radians(74), dth)      # las esquinas de los ojos (~37 grados) quedan despejadas
+        low = eye_z + BANG_NEAR_PART + (BANG_ABOVE_EYE - BANG_NEAR_PART) * smoothstep(math.radians(14), math.radians(48), dth)   # el flequillo baja hacia las sienes
+        part = smoothstep(math.radians(3), math.radians(16), dth)                           # la raya al centro abre una V hacia arriba
+        arc = low + (hairline - 0.002 - low) * (1 - part)
+        return arc + (end - arc) * smoothstep(math.radians(50), math.radians(74), dth)     # las esquinas de los ojos (~37 grados) quedan despejadas
+
+    def fullness(z, th, dth):
+        """Radio extra del cabello a la altura z y el angulo th: volumen en los lados de la cabeza y ondas bajo la barbilla."""
+        side = smoothstep(math.radians(28), math.radians(62), dth)
+        vol = 0.016 * side * math.exp(-((z - (eye_z + 0.07)) / 0.075) ** 2)
+        wave = 0.0
+        if z < chin:
+            wave = 0.011 * smoothstep(math.radians(60), math.radians(100), dth) * (0.5 + 0.5 * math.sin(2 * math.pi * (chin - z) / 0.17 + 2.6 * math.sin(th)))
+        return vol + wave
 
     def hair_shell(name, style, rings, cols, rows_dome, rows_curtain):
         bm = bmesh.new()
@@ -526,7 +565,8 @@ def build_layers(bpy, ctx):
             col = []
             for z in zs:
                 cx, cy, a, b = ring_at(rings, z)
-                v = bm.verts.new((cx + a * math.cos(th), cy + b * math.sin(th), z))
+                extra = fullness(z, th, dth)
+                v = bm.verts.new((cx + (a + extra) * math.cos(th), cy + (b + extra) * math.sin(th), z))
                 for bone, w in pelo_w(z, v.co.x, v.co.y).items():
                     v[dl][body.vertex_groups[PREFIX + bone].index] = w
                 col.append((v, (zs[0] - z) / (zs[0] - zs[-1])))
@@ -552,8 +592,8 @@ def build_layers(bpy, ctx):
         return bm
 
     import bmesh
-    out["hair_long"] = bm_to_layer(bpy, hair_shell("hair_long", "larga", larga, 48, 8, 7), body, arm, "hair_long", mats["hair"])
-    out["hair_short"] = bm_to_layer(bpy, hair_shell("hair_short", "corta", corta, 48, 10, 0), body, arm, "hair_short", mats["hair"])
+    out["hair_long"] = bm_to_layer(bpy, hair_shell("hair_long", "larga", larga, 64, 9, 7), body, arm, "hair_long", mats["hair"])
+    out["hair_short"] = bm_to_layer(bpy, hair_shell("hair_short", "corta", corta, 56, 10, 0), body, arm, "hair_short", mats["hair"])
     return out
 
 
@@ -623,7 +663,7 @@ def build_animations(bpy, ctx):
 
         def arms(side, sign, f):
             turn(side + "Shoulder", {"y": sign * 2 * breath}, f)
-            turn(side + "Arm", {"y": sign * (24 + 1.0 * breath), "x": 4.0}, f)
+            turn(side + "Arm", {"y": sign * (31 + 1.0 * breath), "x": 4.0}, f)
             turn(side + "ForeArm", {"x": -14.0 - 1.5 * breath}, f)
         side_pair(arms, f)
 
@@ -642,7 +682,7 @@ def build_animations(bpy, ctx):
             turn(side + "UpLeg", {"x": -fwd, "y": sign * 2}, f)
             turn(side + "Leg", {"x": knee}, f)
             turn(side + "Foot", {"x": 0.5 * fwd - 0.3 * knee}, f)
-            turn(side + "Arm", {"y": sign * 22, "x": 20 * math.sin(ph)}, f)     # el brazo va contrario a su pierna
+            turn(side + "Arm", {"y": sign * 28, "x": 20 * math.sin(ph)}, f)     # el brazo va contrario a su pierna
             turn(side + "ForeArm", {"x": -18 - 10 * (1 + math.sin(ph + math.pi)) / 2}, f)
         side_pair(legs, f)
 

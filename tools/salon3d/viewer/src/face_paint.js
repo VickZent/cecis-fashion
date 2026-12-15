@@ -68,8 +68,8 @@ function eyeCurves(side) {
   const s = side;
   return {
     inner: [IN * s, -0.015], outer: [OUT * s, 0.04],
-    up: [[IN * s, -0.015], [-0.12 * s, 0.17], [0.14 * s, 0.19], [OUT * s, 0.04]],
-    low: [[OUT * s, 0.04], [0.2 * s, -0.085], [-0.08 * s, -0.1], [IN * s, -0.015]],
+    up: [[IN * s, -0.015], [-0.12 * s, 0.26], [0.14 * s, 0.28], [OUT * s, 0.04]],
+    low: [[OUT * s, 0.04], [0.2 * s, -0.15], [-0.08 * s, -0.17], [IN * s, -0.015]],
   };
 }
 
@@ -82,13 +82,13 @@ function eyeShape(ctx, c) {
 }
 
 function eyeShadow(ctx, side, tone) {
-  radial(ctx, 0.06 * side, 0.15, 0.4, 0.2, tone, 0.26);
+  radial(ctx, 0.06 * side, 0.2, 0.42, 0.24, tone, 0.26);
 }
 
 function eye(ctx, side, iris, skin) {
   const c = eyeCurves(side);
   eyeShape(ctx, c);
-  const sclera = ctx.createLinearGradient(0, 0.2, 0, -0.1);
+  const sclera = ctx.createLinearGradient(0, 0.28, 0, -0.14);
   sclera.addColorStop(0, "#d9cfca");
   sclera.addColorStop(0.35, "#f8f3ef");
   sclera.addColorStop(1, "#efe6e1");
@@ -96,7 +96,7 @@ function eye(ctx, side, iris, skin) {
   ctx.fill();
   ctx.save();
   ctx.clip();
-  const ix = 0.055 * side, iy = 0.035, ir = 0.15;
+  const ix = 0.055 * side, iy = 0.05, ir = 0.17;
   const g = ctx.createRadialGradient(ix, iy - 0.02, 0.01, ix, iy, ir);
   g.addColorStop(0, mix(iris, "#ffffff", 0.28));
   g.addColorStop(0.55, iris);
@@ -108,25 +108,33 @@ function eye(ctx, side, iris, skin) {
   ctx.lineWidth = 0.014;
   ctx.strokeStyle = rgba(mix(iris, "#0c0707", 0.7), 0.8);
   ctx.stroke();
+  // Luz del iris en la parte de abajo (el reflejo que da el aspecto humedo) y pupila.
+  const glow = ctx.createRadialGradient(ix, iy - 0.13, 0, ix, iy - 0.1, 0.15);
+  glow.addColorStop(0, rgba(mix(iris, "#ffffff", 0.55), 0.55));
+  glow.addColorStop(1, rgba(mix(iris, "#ffffff", 0.55), 0));
   ctx.beginPath();
-  ctx.arc(ix, iy, 0.064, 0, Math.PI * 2);
+  ctx.arc(ix, iy, ir - 0.008, 0, Math.PI * 2);
+  ctx.fillStyle = glow;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(ix, iy, 0.075, 0, Math.PI * 2);
   ctx.fillStyle = "#150c0d";
   ctx.fill();
   // Brillos: uno grande arriba a la izquierda de quien mira y uno chico opuesto.
   ctx.beginPath();
-  ctx.arc(ix - 0.05, iy + 0.075, 0.04, 0, Math.PI * 2);
+  ctx.arc(ix - 0.06, iy + 0.085, 0.05, 0, Math.PI * 2);
   ctx.fillStyle = "rgba(255,255,255,.95)";
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(ix + 0.05, iy - 0.06, 0.02, 0, Math.PI * 2);
+  ctx.arc(ix + 0.06, iy - 0.07, 0.025, 0, Math.PI * 2);
   ctx.fillStyle = "rgba(255,255,255,.6)";
   ctx.fill();
   // Sombra del parpado superior sobre el ojo.
-  const lid = ctx.createLinearGradient(0, 0.2, 0, 0.02);
+  const lid = ctx.createLinearGradient(0, 0.3, 0, 0.08);
   lid.addColorStop(0, "rgba(40,20,20,.38)");
   lid.addColorStop(1, "rgba(40,20,20,0)");
   ctx.fillStyle = lid;
-  ctx.fillRect(-0.5, -0.1, 1, 0.4);
+  ctx.fillRect(-0.5, -0.2, 1, 0.6);
   ctx.restore();
   // Lagrimal.
   radial(ctx, c.inner[0] + 0.03 * side, c.inner[1] + 0.005, 0.05, 0.03, "#d9877f", 0.55);
@@ -171,10 +179,10 @@ function eye(ctx, side, iris, skin) {
   }
   // Pliegue del parpado.
   ctx.beginPath();
-  ctx.moveTo(IN * side * 0.6, 0.14);
-  ctx.bezierCurveTo(-0.08 * side, 0.29, 0.16 * side, 0.31, OUT * side * 0.9, 0.15);
+  ctx.moveTo(IN * side * 0.6, 0.15);
+  ctx.bezierCurveTo(-0.08 * side, 0.3, 0.16 * side, 0.32, OUT * side * 0.9, 0.15);
   ctx.lineWidth = 0.011;
-  ctx.strokeStyle = rgba(mix(skin.shade, "#2a1410", 0.35), 0.26);
+  ctx.strokeStyle = rgba(mix(skin.shade, "#2a1410", 0.35), 0.16);
   ctx.stroke();
 }
 
@@ -190,7 +198,7 @@ function brow(ctx, side, colour) {
     for (let i = 0; i <= 18; i++) {
       const t = i / 18, p = at(t), q = at(Math.min(1, t + 0.02)), r = at(Math.max(0, t - 0.02));
       const dx = q[0] - r[0], dy = q[1] - r[1], n = Math.hypot(dx, dy) || 1;
-      const half = (0.02 + 0.022 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.05)) * (1 - 0.55 * t * t)) * grow * (1 - Math.pow(t, 3.2));
+      const half = 0.75 * (0.02 + 0.022 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.05)) * (1 - 0.55 * t * t)) * grow * (1 - Math.pow(t, 3.2));
       top.push([p[0] - (dy / n) * half, p[1] + (dx / n) * half]);
       bot.push([p[0] + (dy / n) * half, p[1] - (dx / n) * half]);
     }
@@ -203,7 +211,7 @@ function brow(ctx, side, colour) {
   ctx.fillStyle = rgba(colour, 0.22);
   ctx.fill();
   outline(1);
-  ctx.fillStyle = rgba(colour, 0.92);
+  ctx.fillStyle = rgba(colour, 0.85);
   ctx.fill();
   // Pelitos en el sentido de la ceja.
   ctx.lineWidth = 0.008;
@@ -247,27 +255,35 @@ function nose(ctx, skin) {
   }
 }
 
+const LIP_W = 0.3, LIP_Y = 0.026;                                                       // comisuras arriba: gesto neutro con un asomo de sonrisa
+
+function lowerLipPath(ctx) {
+  ctx.beginPath();
+  ctx.moveTo(-LIP_W, LIP_Y);
+  ctx.bezierCurveTo(-0.15, -0.012, 0.15, -0.012, LIP_W, LIP_Y);
+  ctx.bezierCurveTo(0.2, -0.125, -0.2, -0.125, -LIP_W, LIP_Y);
+}
+
+function upperLipPath(ctx) {
+  ctx.beginPath();
+  ctx.moveTo(-LIP_W, LIP_Y);
+  ctx.bezierCurveTo(-0.2, 0.075, -0.1, 0.125, -0.04, 0.115);          // arco de cupido
+  ctx.quadraticCurveTo(0, 0.09, 0.04, 0.115);
+  ctx.bezierCurveTo(0.1, 0.125, 0.2, 0.075, LIP_W, LIP_Y);
+  ctx.bezierCurveTo(0.15, -0.012, -0.15, -0.012, -LIP_W, LIP_Y);
+}
+
 function mouth(ctx, lip) {
-  const w = 0.3, cy = 0.026;                                                            // comisuras arriba: gesto neutro con un asomo de sonrisa
+  const w = LIP_W, cy = LIP_Y;
   const deep = mix(lip, "#3a1418", 0.14), light = mix(lip, "#ffffff", 0.2), line = mix(lip, "#3a1418", 0.5);
   radial(ctx, 0, -0.16, 0.3, 0.06, mix(lip, "#3a1418", 0.4), 0.14);                    // sombra bajo el labio
-  // Labio inferior.
-  ctx.beginPath();
-  ctx.moveTo(-w, cy);
-  ctx.bezierCurveTo(-0.15, -0.012, 0.15, -0.012, w, cy);
-  ctx.bezierCurveTo(0.2, -0.125, -0.2, -0.125, -w, cy);
+  lowerLipPath(ctx);
   const lo = ctx.createLinearGradient(0, 0, 0, -0.11);
   lo.addColorStop(0, lip);
   lo.addColorStop(1, light);
   ctx.fillStyle = lo;
   ctx.fill();
-  // Labio superior con arco de cupido.
-  ctx.beginPath();
-  ctx.moveTo(-w, cy);
-  ctx.bezierCurveTo(-0.2, 0.075, -0.1, 0.125, -0.04, 0.115);
-  ctx.quadraticCurveTo(0, 0.09, 0.04, 0.115);
-  ctx.bezierCurveTo(0.1, 0.125, 0.2, 0.075, w, cy);
-  ctx.bezierCurveTo(0.15, -0.012, -0.15, -0.012, -w, cy);
+  upperLipPath(ctx);
   ctx.fillStyle = deep;
   ctx.fill();
   radial(ctx, 0, -0.06, 0.13, 0.03, "#ffffff", 0.42);                                    // brillo del labio inferior
@@ -278,6 +294,16 @@ function mouth(ctx, lip) {
   ctx.lineCap = "round";
   ctx.strokeStyle = rgba(line, 0.75);
   ctx.stroke();
+}
+
+/** Pecas: puntitos suaves sobre el puente de la nariz y los pomulos, en el marco comun entre los ojos. */
+function freckles(ctx, skin) {
+  const tone = mix(skin.shade, "#a8643c", 0.4);
+  const spots = [[-0.1, -0.12], [0.08, -0.18], [-0.04, -0.27], [0.12, -0.3], [-0.2, -0.2], [0.22, -0.14]];
+  for (const s of [-1, 1]) {
+    for (const [x, y] of [[0.42, -0.3], [0.55, -0.2], [0.66, -0.34], [0.5, -0.42], [0.78, -0.26], [0.62, -0.5], [0.36, -0.46], [0.84, -0.42]]) spots.push([s * x, y]);
+  }
+  spots.forEach(([x, y], i) => radial(ctx, x, y, 0.016 + 0.006 * (i % 3), 0.014 + 0.005 * (i % 2), tone, 0.24));
 }
 
 /**
@@ -302,7 +328,8 @@ export function paintFace(ctx, size, uv, layers, p) {
   inFrame(ctx, uv, size, mid, () => {
     radial(ctx, 0, 0.62, 0.85, 0.5, skin.light, 0.4);
     const blush = mix(skin.lip, "#ff8a80", 0.3);
-    for (const s of [-1, 1]) radial(ctx, s * 0.68, -0.4, 0.5, 0.34, blush, 0.34);
+    for (const s of [-1, 1]) radial(ctx, s * 0.68, -0.4, 0.55, 0.36, blush, 0.42);
+    freckles(ctx, skin);
   });
 
   for (const [centre, side] of [[uv.eye_l, 1], [uv.eye_r, -1]]) {
@@ -314,4 +341,38 @@ export function paintFace(ctx, size, uv, layers, p) {
   inFrame(ctx, uv, size, uv.eye_r, () => eye(ctx, -1, irisColour, skin));
   inFrame(ctx, uv, size, uv.brow_l, () => brow(ctx, 1, browColour));
   inFrame(ctx, uv, size, uv.brow_r, () => brow(ctx, -1, browColour));
+}
+
+
+const grey = (k) => `rgb(${Math.round(k * 255)},${Math.round(k * 255)},${Math.round(k * 255)})`;
+
+/**
+ * paintFaceRoughness(ctx, size, uv): mapa de rugosidad de la cara (three.js lee el canal verde). La piel es mate; el ojo es casi un
+ * espejo (el brillo humedo de las referencias), los labios brillan a medias, la punta de la nariz un poco y las cejas son mate.
+ */
+export function paintFaceRoughness(ctx, size, uv) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = grey(0.7);
+  ctx.fillRect(0, 0, size, size);
+  ctx.restore();
+  for (const [centre, side] of [[uv.eye_l, 1], [uv.eye_r, -1]]) {
+    inFrame(ctx, uv, size, centre, () => {
+      eyeShape(ctx, eyeCurves(side));
+      ctx.fillStyle = grey(0.1);
+      ctx.fill();
+    });
+  }
+  inFrame(ctx, uv, size, uv.mouth, () => {
+    lowerLipPath(ctx);
+    ctx.fillStyle = grey(0.4);
+    ctx.fill();
+    upperLipPath(ctx);
+    ctx.fillStyle = grey(0.5);
+    ctx.fill();
+  });
+  inFrame(ctx, uv, size, uv.nose, () => radial(ctx, 0, 0, 0.14, 0.1, "#000000", 0.2));
+  for (const [centre, side] of [[uv.brow_l, 1], [uv.brow_r, -1]]) {
+    inFrame(ctx, uv, size, centre, () => radial(ctx, 0.05 * side, 0.02, 0.36, 0.08, "#ffffff", 0.3));
+  }
 }

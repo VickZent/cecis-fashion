@@ -4,8 +4,9 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { personToLayers } from "./person_layers.js";
-import { paintFace, faceFrame } from "./face_paint.js";
+import { paintFace, paintFaceRoughness, faceFrame } from "./face_paint.js";
 import { paintHair } from "./hair_paint.js";
 
 const $ = (s) => document.querySelector(s);
@@ -69,6 +70,9 @@ async function main() {
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
+  const rim = new THREE.DirectionalLight(0xffd9e8, 0.7);      // luz de borde desde atras: marca el contorno del cabello y los hombros
+  rim.position.set(3, 4, -5);
+  scene.add(rim);
   renderer.shadowMap.enabled = true;
 
   const stdMat = (color, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
@@ -174,8 +178,26 @@ async function main() {
   faceTex.flipY = false;                       // la UV viene en convencion glTF (v hacia abajo), igual que el lienzo
   faceTex.colorSpace = THREE.SRGBColorSpace;
   faceTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  // Entorno de estudio suave (solo para los materiales del personaje): da reflejos humedos a los ojos, brillo al cabello y a los zapatos.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+  for (const [k, k_int] of [["skin", 0.08], ["face", 0.1], ["hair", 0.22], ["top", 0.06], ["bottom", 0.06], ["shoes", 0.3]]) {
+    if (!mats[k]) continue;
+    mats[k].envMap = envTex;
+    mats[k].envMapIntensity = k_int;
+    mats[k].needsUpdate = true;
+  }
   mats.face.map = faceTex;
   mats.face.color.set(0xffffff);
+  // Rugosidad pintada: ojos casi espejo, labios con brillo, piel mate (el material la multiplica por 1).
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = roughCanvas.height = FACE_SIZE;
+  const roughCtx = roughCanvas.getContext("2d", { willReadFrequently: true });
+  const roughTex = new THREE.CanvasTexture(roughCanvas);
+  roughTex.flipY = false;
+  mats.face.roughnessMap = roughTex;
+  mats.face.roughness = 1;
   mats.face.needsUpdate = true;
 
   // El cabello lleva su textura de mechones (el color de la persona va pintado, no como color del material).
@@ -190,6 +212,7 @@ async function main() {
     mats.hair.map = hairTex;
     mats.hair.color.set(0xffffff);
     mats.hair.alphaTest = 0.5;
+    mats.hair.roughness = 0.5;                                  // con brillo propio: el reflejo lo da tambien la luz, no solo la pintura
     mats.hair.transparent = false;
     mats.hair.side = THREE.DoubleSide;
     mats.hair.needsUpdate = true;
@@ -208,6 +231,8 @@ async function main() {
     if (mats.shoes) mats.shoes.color.set(L.shoes.color);
     paintFace(faceCtx, FACE_SIZE, faceUv, L, person);
     faceTex.needsUpdate = true;
+    paintFaceRoughness(roughCtx, FACE_SIZE, faceUv);
+    roughTex.needsUpdate = true;
   }
   applyPerson();
 
@@ -410,6 +435,7 @@ async function main() {
   api.drawCalls = () => renderer.info.render.calls;
   api.triangles = () => renderer.info.render.triangles;
   api.play = play;
+  api.orbit = (az, el) => { view.az = az; view.el = el; placeCamera(); };      // para las pruebas y el tablero: gira la camara
   // Para las pruebas: detiene el reloj y deja al personaje principal en la fraccion `frac` (0 a 1) de la animacion `name`,
   // asi una pose de la caminata se mide siempre igual, sin depender de cuanto tardo la captura.
   api.seek = (name, frac) => {
@@ -430,9 +456,15 @@ async function main() {
   // Pixel de la textura de la cara: en el centro de un rasgo, o desplazado (dx hacia la izquierda del personaje, dy hacia
   // arriba, en decimetros). facePixelRaw lee un pixel por coordenadas del lienzo.
   api.faceImage = () => faceCtx.canvas.toDataURL("image/png");
+  api.hairPixel = (u, v) => { const d = hairCtx.getImageData(Math.round(u * (HAIR_SIZE - 1)), Math.round(v * (HAIR_SIZE - 1)), 1, 1).data; return [d[0], d[1], d[2], d[3]]; };
   api.facePixelRaw = (x, y) => {
     const d = faceCtx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
     return [d[0], d[1], d[2]];
+  };
+  api.faceRough = (name, dx = 0, dy = 0) => {
+    const [a, b, c, d, e, f] = faceFrame(faceUv, FACE_SIZE, faceUv[name]);
+    const px = roughCtx.getImageData(Math.round(a * dx + c * dy + e), Math.round(b * dx + d * dy + f), 1, 1).data;
+    return [px[0], px[1], px[2]];
   };
   api.facePixel = (name, dx = 0, dy = 0) => {
     const [a, b, c, d, e, f] = faceFrame(faceUv, FACE_SIZE, faceUv[name]);
@@ -472,6 +504,27 @@ async function main() {
     return hit ? { mat: [].concat(hit.object.material)[0].name, p: hit.point.toArray() } : null;
   };
   api.castMany = (rays) => rays.map(([o, d]) => api.cast(o, d));
+  // Posicion mundial de un rasgo de la cara (ojo, ceja, nariz, boca) en la pose actual: el vertice de la cara cuya UV queda mas
+  // cerca del centro del rasgo, ya movido por el esqueleto.
+  api.landmark = (name) => {
+    const target = faceUv[name];
+    if (!target) return null;
+    main_.holder.updateMatrixWorld(true);
+    let best = null, bd = Infinity;
+    const v = new THREE.Vector3();
+    main_.root.traverse((o) => {
+      if (!o.isSkinnedMesh || !o.geometry.attributes.uv || ![].concat(o.material).some((m) => m.name === "face")) return;
+      const uv = o.geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        const d = (uv.getX(i) - target[0]) ** 2 + (uv.getY(i) - target[1]) ** 2;
+        if (d < bd) { bd = d; best = [o, i]; }
+      }
+    });
+    if (!best) return null;
+    best[0].getVertexPosition(best[1], v);
+    best[0].applyBoneTransform(best[1], v);
+    return v.applyMatrix4(best[0].matrixWorld).toArray();
+  };
   api.bonePos = (name) => {
     main_.holder.updateMatrixWorld(true);
     let found = null;

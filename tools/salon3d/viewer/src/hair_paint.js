@@ -20,12 +20,16 @@ function rng(seed) {
   };
 }
 
+/** Mechones grandes por vuelta a la cabeza (cada uno termina en punta). */
+const LOCKS = 22;
+
 /** paintHair(ctx, size, colour): `colour` es el hex del cabello de la persona. Misma semilla, mismo dibujo. */
 export function paintHair(ctx, size, colour) {
   const rnd = rng(20260101);
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, size, size);
 
   // Color base: raiz oscura, cuerpo del color, puntas apenas mas claras.
@@ -36,41 +40,57 @@ export function paintHair(ctx, size, colour) {
   base.addColorStop(0.8, shade(colour, 0.06));
   base.addColorStop(1, shade(colour, 0.22));
 
+  // Puntas: cada mechon grande termina en una punta (la columna central es la mas larga) y cada uno llega un poco distinto.
   const cols = Math.max(90, Math.round(size / 3));
   const w = size / cols;
-  const ends = [];
+  const lockOffset = Array.from({ length: LOCKS }, () => 0.035 * rnd());
   for (let c = 0; c < cols; c++) {
-    // Largo de cada mechon: casi completo, con puntas que se escalonan (algunas mas cortas).
-    const tip = 0.012 + 0.05 * rnd() * rnd() + (rnd() < 0.12 ? 0.05 * rnd() : 0);
-    ends.push(1 - tip);
+    const lock = Math.floor((c / cols) * LOCKS), inLock = ((c / cols) * LOCKS) % 1;
+    const point = 1 - Math.abs(2 * inLock - 1);                        // 0 en el borde del mechon, 1 en su centro
+    const tip = 0.012 + lockOffset[lock] + 0.07 * (1 - point) * (1 - point) + 0.008 * rnd();
     ctx.fillStyle = base;
-    ctx.fillRect(c * w, 0, w + 0.75, ends[c] * size);
+    ctx.fillRect(c * w, 0, w + 0.75, (1 - tip) * size);
   }
 
   // Lo que sigue solo se dibuja donde ya hay cabello.
   ctx.globalCompositeOperation = "source-atop";
-  for (let c = 0; c < cols; c++) {
-    const roll = rnd();
-    if (roll < 0.28) {
-      ctx.fillStyle = rgba(shade(colour, 0.1 + 0.2 * rnd()), 0.16 + 0.12 * rnd());
-      ctx.fillRect(c * w, 0, w * (1 + Math.floor(rnd() * 2)), size);
-    } else if (roll < 0.5) {
-      ctx.fillStyle = rgba(shade(colour, -0.15 - 0.2 * rnd()), 0.16 + 0.12 * rnd());
-      ctx.fillRect(c * w, 0, w * (1 + Math.floor(rnd() * 2)), size);
-    }
+  // Mechones grandes: cada uno un poco mas claro u oscuro, con los bordes suaves.
+  const lockW = size / LOCKS;
+  for (let l = 0; l < LOCKS; l++) {
+    const tone = (rnd() - 0.5) * 0.24;
+    const g = ctx.createLinearGradient(l * lockW, 0, (l + 1) * lockW, 0);
+    g.addColorStop(0, rgba(colour, 0));
+    g.addColorStop(0.5, rgba(shade(colour, tone > 0 ? 0.35 : -0.35), Math.abs(tone) * 1.6));
+    g.addColorStop(1, rgba(colour, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(l * lockW, 0, lockW, size);
   }
-  // Mechones finos y claros que ondulan un poco, de la raiz hacia la punta.
+  // Hebras finas y suaves, de la raiz hacia la punta, con poco contraste.
   ctx.lineCap = "round";
-  for (let i = 0; i < size / 2.2; i++) {
-    const x = rnd() * size, y0 = rnd() * size * 0.35, len = size * (0.25 + 0.55 * rnd());
-    const sway = (rnd() - 0.5) * w * 6;
+  for (let i = 0; i < size / 3; i++) {
+    const x = rnd() * size, y0 = rnd() * size * 0.4, len = size * (0.3 + 0.5 * rnd());
+    const sway = (rnd() - 0.5) * w * 5;
     ctx.beginPath();
     ctx.moveTo(x, y0);
     ctx.quadraticCurveTo(x + sway, y0 + len * 0.5, x + sway * 0.4, y0 + len);
-    ctx.lineWidth = w * (0.25 + 0.5 * rnd());
-    ctx.strokeStyle = rgba(shade(colour, 0.25 + 0.3 * rnd()), 0.22 + 0.22 * rnd());
+    ctx.lineWidth = w * (0.3 + 0.5 * rnd());
+    ctx.strokeStyle = rgba(shade(colour, rnd() < 0.5 ? 0.28 : -0.28), 0.1 + 0.1 * rnd());
     ctx.stroke();
   }
+  // Reflejo en anillo cerca de la coronilla (el "halo" brillante del cabello liso) y otro mas suave en el largo.
+  const gloss = shade(colour, 0.55);
+  for (const [a, b, peak] of [[0.1, 0.36, 0.85], [0.5, 0.7, 0.3]]) {
+    const band = ctx.createLinearGradient(0, size * a, 0, size * b);
+    band.addColorStop(0, rgba(gloss, 0));
+    band.addColorStop(0.45, rgba(gloss, 1));
+    band.addColorStop(1, rgba(gloss, 0));
+    ctx.fillStyle = band;
+    for (let c = 0; c < cols; c++) {
+      ctx.globalAlpha = peak * (0.55 + 0.45 * rnd());
+      ctx.fillRect(c * w, 0, w + 0.75, size);
+    }
+  }
+  ctx.globalAlpha = 1;
   // Raya: una linea oscura al frente (u = 0.5) que se pierde hacia abajo.
   const part = ctx.createLinearGradient(0, 0, 0, size * 0.55);
   part.addColorStop(0, rgba(shade(colour, -0.65), 0.85));

@@ -24,6 +24,7 @@ CHROME = os.environ.get("QA_CHROME", "/usr/bin/google-chrome")
 # Sin GPU, el 3D corre por software (SwiftShader).
 CHROME_ARGS = ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 _state = {}
+FACE_UV = json.load(open(os.path.join(HERE, "assets", "c1.face_uv.json"), encoding="utf-8"))
 
 
 def _port():
@@ -282,3 +283,69 @@ def test_short_sleeve_ends_in_a_clean_ring(chrome):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
+
+
+def _eye_mid(page):
+    l, r = page.evaluate("[window.__salon3d.landmark('eye_l'), window.__salon3d.landmark('eye_r')]")
+    return [(a + b) / 2 for a, b in zip(l, r)]
+
+
+def test_hair_has_curtain_bangs(chrome):
+    # Flequillo en cortina (como en las referencias). Medido desde el centro entre los ojos en el primer cuadro de la animacion de
+    # reposo (la cabeza casi de frente): a 7.5 cm sobre ese centro y de 3 a 4.5 cm a los lados, y a 5.5 cm y 6.5 cm del centro
+    # (hacia la sien, donde baja hasta la ceja), el primer objeto es cabello; en la raya (x = 0) a 7.5 cm la frente queda a la
+    # vista (piel, no cabello).
+    with open_viewer(chrome) as (page, errors):
+        page.evaluate("window.__salon3d.seek('idle', 0)")
+        mx, my, _ = _eye_mid(page)
+        rays = [[[mx + sx * dx, my + 0.075, 0.8], [0, 0, -1]] for sx in (1, -1) for dx in (0.03, 0.045)]
+        rays += [[[mx + sx * 0.065, my + 0.055, 0.8], [0, 0, -1]] for sx in (1, -1)]
+        rays += [[[mx + dx, my + 0.075, 0.8], [0, 0, -1]] for dx in (-0.004, 0, 0.004)]
+        hits = page.evaluate("window.__salon3d.castMany(%s)" % json.dumps(rays))
+        mats = [h and h["mat"] for h in hits]
+        assert mats[:6] == ["hair"] * 6, mats
+        assert all(m in ("face", "skin") for m in mats[6:]), mats
+        assert errors == []
+
+
+def test_eyes_are_glossier_than_skin(chrome):
+    # Mapa de rugosidad pintado (canal verde, como lo lee three.js): el ojo es casi un espejo, el labio medio brilla y la piel es mate.
+    with open_viewer(chrome) as (page, errors):
+        rough = lambda name, dx, dy: page.evaluate("window.__salon3d.faceRough('%s', %s, %s)" % (name, dx, dy))[1]
+        eye, lip, cheek = rough("eye_l", 0.05, 0.03), rough("mouth", 0, -0.05), rough("eye_l", 0.0, -0.4)
+        assert eye <= 60 and 80 <= lip <= 130 and cheek >= 150, (eye, lip, cheek)
+        assert errors == []
+
+
+def test_skirt_has_pleats(chrome):
+    # Falda plisada: a 22 cm bajo la cadera, un anillo de 120 rayos hacia el eje toca la falda; quitando la forma general (promedio
+    # movil de 31 muestras) el radio sube y baja en al menos 10 pliegues de mas de 3 mm.
+    with open_viewer(chrome) as (page, errors):
+        page.evaluate("window.__salon3d.seek('idle', 0.0)")
+        hip = page.evaluate("window.__salon3d.bonePos('Hips')")
+        y, cx, cz = hip[1] - 0.22 - 0.1, hip[0], hip[2]
+        n = 120
+        rays = [[[cx + 0.8 * math.cos(2 * math.pi * i / n), y, cz + 0.8 * math.sin(2 * math.pi * i / n)],
+                 [-math.cos(2 * math.pi * i / n), 0, -math.sin(2 * math.pi * i / n)]] for i in range(n)]
+        hits = page.evaluate("window.__salon3d.castMany(%s)" % json.dumps(rays))
+        assert all(h and h["mat"] == "bottom" for h in hits), [h and h["mat"] for h in hits]
+        r = [math.hypot(h["p"][0] - cx, h["p"][2] - cz) for h in hits]
+        w = 15
+        dev = [r[i] - sum(r[(i + k) % n] for k in range(-w, w + 1)) / (2 * w + 1) for i in range(n)]
+        peaks = [i for i in range(n) if dev[i] > 0.003 and dev[i] >= dev[(i - 1) % n] and dev[i] > dev[(i + 1) % n]]
+        assert len(peaks) >= 10, (len(peaks), [round(d * 1000, 1) for d in dev])
+        assert errors == []
+
+
+def test_hair_has_a_highlight_ring(chrome):
+    # El cabello pintado lleva un reflejo en anillo cerca de la coronilla: la franja a 18-26 % del largo es al menos 15 % mas clara
+    # que la raiz (8-14 %) y que el cuerpo del cabello (40-50 %), promediando todos los mechones.
+    with open_viewer(chrome) as (page, errors):
+        lum = page.evaluate("""(rows) => rows.map(([a, b]) => {
+          let sum = 0, n = 0;
+          for (let v = a; v <= b; v += 0.01) for (let u = 0.02; u < 0.98; u += 0.02) { const p = window.__salon3d.hairPixel(u, v); sum += 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2]; n++; }
+          return sum / n;
+        })""", [[0.08, 0.14], [0.18, 0.26], [0.40, 0.50]])
+        root, band, body = lum
+        assert band >= 1.15 * root and band >= 1.15 * body, lum
+        assert errors == []
