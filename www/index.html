@@ -42,7 +42,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--berry);outline-
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:14px;font-weight:800;font-size:15px;letter-spacing:.2px;transition:transform .12s ease,filter .2s,opacity .2s}
 .btn:active,.opt:active,.tab:active,.iconbtn:active,.bottomnav button:active{transform:scale(.96)}
 .opt,.tab,.iconbtn,.bottomnav button{transition:transform .12s ease}
-.btn.primary{background:linear-gradient(180deg,#c94a80,var(--berry) 55%,var(--berry-d));color:#fff;box-shadow:0 6px 16px rgba(141,36,83,.35),inset 0 1px 0 rgba(255,255,255,.35)}
+.btn.primary{background:linear-gradient(180deg,#c4467c,var(--berry) 55%,var(--berry-d));color:#fff;box-shadow:0 6px 16px rgba(141,36,83,.35),inset 0 1px 0 rgba(255,255,255,.35)}
 .btn.gold{background:linear-gradient(180deg,#f7e2ab,#ddb565 60%,#b98a3c);color:#4a2f0c;box-shadow:0 5px 14px rgba(185,138,60,.35),inset 0 1px 0 rgba(255,255,255,.6)}
 .btn.ghost{background:#fff;border:1.5px solid var(--line);color:var(--berry)}
 .btn.big{min-height:54px;font-size:17px;padding:0 28px}
@@ -78,8 +78,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--berry);outline-
 .title-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%}
 .title-art::after{content:"";position:absolute;inset:auto 0 0 0;height:40%;background:linear-gradient(transparent,var(--pearl))}
 .title-copy{padding:0 24px 28px;display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center;margin-top:-70px;position:relative;z-index:1}
-.logo{font-family:var(--display);font-style:italic;font-weight:700;font-size:48px;line-height:1;margin:0;color:var(--berry-d);text-shadow:0 2px 0 #fff}
+.logo{font-family:var(--display);font-style:italic;font-weight:700;font-size:min(48px,12.2vw);line-height:1;margin:0;color:var(--berry-d);text-shadow:0 2px 0 #fff}
 .eyebrow{margin:0;font-weight:800;font-size:12px;color:var(--gold-text)}
+@media (max-height:700px){.title-copy .eyebrow{display:none}.title-copy{padding-bottom:14px;gap:10px;margin-top:-40px}}
 .tag{margin:0 0 6px;color:var(--muted);max-width:32ch;line-height:1.4}
 </style>
 
@@ -91,6 +92,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--berry);outline-
 .me-chip .av img{width:100%;height:auto;transform:scale(1.9) translateY(10%);transform-origin:50% 40%}
 .me-chip b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .me-chip small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-chip>span:last-child{min-width:0}
+@media (max-width:370px){.topbar{padding:8px;gap:4px}.me-chip{gap:6px}.me-chip .av{width:36px;height:36px}}
+@media (max-width:340px){.me-chip small{white-space:normal;line-height:1.15}}
 .famebar{display:flex;align-items:center;gap:8px;padding:0 14px 8px;font-size:12.5px;font-weight:700;color:var(--berry-d)}
 .famebar .bar{flex:1;height:9px;border-radius:9px;background:#f1d9e1;overflow:hidden}
 .famebar .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--rose),var(--gold));border-radius:9px;transition:width .6s}
@@ -209,7 +213,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--berry);outline-
 /* ---------- tienda, decorar, locales, creador ---------- */
 .page{background:var(--pearl)}
 .page-head{display:flex;align-items:center;gap:10px;padding:12px}
-.page-head h2{flex:1;font-family:var(--display);font-style:italic;font-size:26px;margin:0;color:var(--berry-d)}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.page-head h1{flex:1;font-family:var(--display);font-style:italic;font-size:26px;margin:0;color:var(--berry-d)}
 .tabs{display:flex;gap:6px;padding:0 12px 10px;overflow-x:auto;scrollbar-width:none;flex:none}
 .tabs::-webkit-scrollbar{display:none}
 .tab{flex:none;min-height:44px;display:inline-flex;align-items:center;padding:8px 14px;border-radius:999px;background:#fff;border:1.5px solid var(--line);font-weight:800;font-size:13.5px;color:var(--muted)}

@@ -48,7 +48,7 @@ function goTitle() {
 /* ---------- mi estilo ---------- */
 function goCreator(first) {
   paintMe(S.me); const me = S.me; let tab = me.art ? 'face' : 'skin';
-  const el = showScreen('page creator', `<div class="page-head"><h2>${first ? 'Crea a tu estilista' : 'Mi estilo'}</h2><button class="btn primary" id="cr-ok">${first ? 'Abrir mi salón' : 'Guardar'}</button></div>
+  const el = showScreen('page creator', `<div class="page-head"><h1>${first ? 'Crea a tu estilista' : 'Mi estilo'}</h1><button class="btn primary" id="cr-ok">${first ? 'Abrir mi salón' : 'Guardar'}</button></div>
     <div class="namefield"><input id="cr-name" maxlength="16" value="${esc(S.name)}" aria-label="Nombre de tu estilista" placeholder="Tu nombre"></div>
     <div class="prev"><img id="cr-img" alt="Vista previa de tu estilista"><div class="charm" id="cr-ch"></div></div>
     <div class="tray"><div id="cr-tr"></div></div>${first ? '' : navHtml('creator')}`);
@@ -93,7 +93,7 @@ function goHub() {
   const el = showScreen('hub', `<div class="topbar"><button class="me-chip" id="hb-me"><span class="av"><img src="${meURL()}" alt=""></span><span><b>${esc(S.name)}</b><small>${esc(L.n)}</small></span></button>${coinPill()}
       <button class="iconbtn ${gift ? 'dotnew' : ''}" id="hb-gift" aria-label="Regalo diario">${IC('gift')}</button><button class="iconbtn" id="hb-set" aria-label="Ajustes">${IC('gear')}</button></div>
     <div class="famebar">${IC('star')}Fama ${fmt(S.fame)}<div class="bar"><i style="width:${pct * 100}%"></i></div><span>${nx ? `${fmt(f1)} para ${esc(nx.n)}` : 'Fama máxima'}</span></div>
-    <div class="room-wrap" id="hb-room">${roomInline(Object.assign({ locale: S.locale }, S.decor))}${clientCard(CUR)}</div>${navHtml('hub')}`);
+    <h1 class="sr-only">Tu salón, ${esc(L.n)}</h1><div class="room-wrap" id="hb-room">${roomInline(Object.assign({ locale: S.locale }, S.decor))}${clientCard(CUR)}</div>${navHtml('hub')}`);
   bindNav(el);
   ROOM.preload(Object.assign({ locale: S.locale }, S.decor));   // deja el cuarto en cache del navegador (volver al salon no parpadea)
   $('#hb-me', el).onclick = () => { SND.tap(); goCreator(false); };
@@ -114,7 +114,7 @@ function openGift() {
 /* ---------- tienda ---------- */
 let shopTab = 'kits';
 function goShop() {
-  const el = showScreen('page shop', `<div class="page-head"><h2>Tienda</h2>${coinPill()}</div>
+  const el = showScreen('page shop', `<div class="page-head"><h1>Tienda</h1>${coinPill()}</div>
     <div class="tabs">${[['kits', 'Herramientas'], ['clothes', 'Ropa'], ['acc', 'Accesorios']].map(([id, n]) => `<button class="tab ${shopTab === id ? 'on' : ''}" data-t="${id}">${n}</button>`).join('')}</div>
     <div class="scroll" id="sh-b"></div>${navHtml('shop')}`);
   bindNav(el); $$('[data-t]', el).forEach(b => b.onclick = () => { shopTab = b.dataset.t; SND.tap(); goShop(); });
@@ -142,7 +142,7 @@ let decTab = 'wall', decPrev = null;
 function goDecor() {
   const cat = DATA.DECOR[decTab], st = Object.assign({ locale: S.locale }, S.decor, decPrev ? { [decTab]: decPrev } : {});
   const painted = ROOM.complete(Object.assign({ locale: S.locale }, S.decor));   // con arte pintado completo, cada miniatura es su pieza; si no, el cuarto vectorial de antes
-  const el = showScreen('page decor', `<div class="page-head"><h2>Decorar</h2>${coinPill()}</div>
+  const el = showScreen('page decor', `<div class="page-head"><h1>Decorar</h1>${coinPill()}</div>
     <div class="room-prev">${roomPrev(st)}<span class="amb">Ambiente +${ambience()}% propinas</span></div>
     <div class="tabs" style="padding-top:10px">${Object.keys(DATA.DECOR).map(k => `<button class="tab ${decTab === k ? 'on' : ''}" data-t="${k}">${DATA.DECOR[k].n}</button>`).join('')}</div>
     <div class="scroll"><div class="cards">${cat.items.map(([id, n, price, a]) => { const own = S.owned.decor[decTab].includes(id), use = S.decor[decTab] === id;
@@ -160,7 +160,7 @@ function goDecor() {
 
 /* ---------- locales ---------- */
 function goLocales() {
-  const el = showScreen('page locales', `<div class="page-head"><h2>Locales</h2>${coinPill()}</div><div class="scroll">${DATA.LOCALES.map(L => {
+  const el = showScreen('page locales', `<div class="page-head"><h1>Locales</h1>${coinPill()}</div><div class="scroll">${DATA.LOCALES.map(L => {
     const cur = L.id === S.locale, past = L.id < S.locale, nextOne = L.id === S.locale + 1, fameOk = S.fame >= L.fame || S.review;
     const svc = L.svc.length ? 'Nuevo: ' + L.svc.map(s => DATA.SERVICES[s].n).join(', ') : L.star ? 'Clientas VIP y estrellas' : 'Clientas VIP';
     let act;

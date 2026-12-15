@@ -994,6 +994,103 @@ def _():
     assert not bad, bad[:6]
 
 
+@test('title_copy_clear_of_face')
+def _():
+    """En la portada el texto empieza debajo del menton de la retratada (74 % de la altura de la imagen
+    medida en el dibujo) y el nombre del juego cabe en una linea, en celulares de 320 a 412 px."""
+    CHIN = 0.74
+    bad = []
+    for vw, vh in [(320, 568), (360, 640), (375, 667), (390, 844), (412, 915)]:
+        with browser(vw, vh) as (page, errors):
+            show(page, 'title')
+            r = page.evaluate("""() => { const i = document.querySelector('.title-art img'), a = document.querySelector('.title-art').getBoundingClientRect(),
+                f = [...document.querySelector('.title-copy').children].find(e => getComputedStyle(e).display !== 'none'), first = f.getBoundingClientRect(), h = document.querySelector('.logo');
+                const s = Math.max(a.width / i.naturalWidth, a.height / i.naturalHeight), dh = i.naturalHeight * s, off = Math.max(0, dh - a.height) * 0.2;
+                return { chin: a.top + CHIN_ * dh - off, neckTop: a.top + 0.77 * dh - off, neckBot: a.top + 0.86 * dh - off, artBot: a.bottom, first: f.className, firstTop: first.top, firstBot: first.bottom,
+                  lines: Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).fontSize)) } }""".replace('CHIN_', str(CHIN)))
+            if r['firstTop'] < r['chin'] - 1:
+                bad.append(f'{vw}x{vh}: el texto empieza en y={r["firstTop"]:.0f} y el menton esta en y={r["chin"]:.0f}')
+            if r['neckTop'] < r['artBot'] and r['firstTop'] < r['neckBot'] and r['firstBot'] > r['neckTop']:   # el collar queda a la vista: el texto no va encima
+                bad.append(f'{vw}x{vh}: "{r["first"]}" (y {r["firstTop"]:.0f}-{r["firstBot"]:.0f}) se encima con el collar (y {r["neckTop"]:.0f}-{r["neckBot"]:.0f})')
+            if r['lines'] != 1:
+                bad.append(f'{vw}x{vh}: el nombre del juego ocupa {r["lines"]} lineas')
+    assert not bad, bad
+
+
+@test('hub_header_names_not_truncated')
+def _():
+    """El nombre del local (p. ej. Cuartito de barrio) se lee completo en el encabezado del salon, en 320 y 360 px."""
+    bad = []
+    for vw, vh in [(320, 568), (360, 640), (390, 844)]:
+        with browser(vw, vh) as (page, errors):
+            for loc in range(1, 6):
+                page.evaluate(f'S.locale = {loc}; CUR = null; goHub()')
+                page.wait_for_timeout(150)
+                r = page.evaluate("""() => { const b = document.querySelector('.me-chip b'), s = document.querySelector('.me-chip small');
+                    return { name: b.textContent, nw: [b.scrollWidth, b.clientWidth], loc: s.textContent, lw: [s.scrollWidth, s.clientWidth],
+                      right: Math.max(b.getBoundingClientRect().right, s.getBoundingClientRect().right), coins: document.querySelector('.topbar .pill').getBoundingClientRect().left } }""")
+                if r['nw'][0] > r['nw'][1] + 1 or r['lw'][0] > r['lw'][1] + 1:
+                    bad.append(f'{vw}x{vh} local {loc}: "{r["name"]}" / "{r["loc"]}" cortado {r["nw"]} {r["lw"]}')
+                if r['right'] > r['coins'] + 1:
+                    bad.append(f'{vw}x{vh} local {loc}: el texto llega a x={r["right"]:.0f} y las monedas empiezan en x={r["coins"]:.0f}')
+    assert not bad, bad[:5]
+
+
+@test('primary_button_gradient_contrast')
+def _():
+    """El texto blanco del boton principal (Atender, Comenzar...) cumple 4.5:1 sobre cada tono de su degradado, tambien el del borde de arriba."""
+    bad = []
+    with browser(390, 844) as (page, _e):
+        for scr in ['hub', 'title']:
+            show(page, scr)
+            stops = page.evaluate("""() => { const b = document.querySelector('.btn.primary'), bg = getComputedStyle(b).backgroundImage;
+                return { txt: getComputedStyle(b).color, stops: [...bg.matchAll(/rgb\\((\\d+), (\\d+), (\\d+)\\)/g)].map(m => [+m[1], +m[2], +m[3]]) } }""")
+            assert stops['stops'], f'{scr}: sin degradado: {stops}'
+            for rgb in stops['stops']:
+                r = ratio((255, 255, 255), tuple(rgb))
+                if r < 4.5:
+                    bad.append(f'{scr}: blanco sobre rgb{tuple(rgb)} = {r:.2f}:1')
+    assert not bad, bad
+
+
+@test('landmarks_main_and_h1')
+def _():
+    """Cada pantalla tiene una zona principal (role=main) y las pantallas con contenido propio un unico h1,
+    para que un lector de pantalla pueda saltar al contenido y sepa donde esta."""
+    bad = []
+    with browser(390, 844) as (page, _e):
+        for scr in ['title', 'hub', 'shop', 'decor', 'locales', 'service:makeup']:
+            show(page, scr)
+            r = page.evaluate("""() => ({ main: document.querySelectorAll('main, [role=main]').length, h1: [...document.querySelectorAll('h1')].map(h => h.textContent.trim()),
+                modalOpen: !!document.querySelector('.modal-bg') })""")
+            if r['main'] != 1:
+                bad.append(f'{scr}: {r["main"]} zonas principales')
+            if scr != 'service:makeup' and len(r['h1']) != 1:
+                bad.append(f'{scr}: h1 = {r["h1"]}')
+        page.evaluate('goCreator(false)'); page.wait_for_timeout(400)
+        r = page.evaluate("({ main: document.querySelectorAll('main, [role=main]').length, h1: [...document.querySelectorAll('h1')].map(h => h.textContent.trim()) })")
+        if r['main'] != 1 or len(r['h1']) != 1:
+            bad.append(f'creator: {r}')
+    assert not bad, bad
+
+
+@test('sw_removes_old_caches')
+def _():
+    """Al activarse una version nueva del service worker se borran las caches de versiones anteriores
+    (incluida la 'cecis-fonts' de cuando las fuentes iban en su propia cache) y queda solo la actual."""
+    with browser(390, 844) as (page, errors):
+        r = page.evaluate("""async () => {
+            await caches.open('cecis-fonts'); await caches.open('cecis-vieja-123');
+            const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.unregister();
+            await navigator.serviceWorker.register('/sw.js');
+            await navigator.serviceWorker.ready;
+            for (let i = 0; i < 40; i++) { const k = await caches.keys(); if (!k.includes('cecis-fonts') && !k.includes('cecis-vieja-123')) break; await new Promise(r => setTimeout(r, 250)); }
+            return await caches.keys() }""")
+        assert 'cecis-fonts' not in r and 'cecis-vieja-123' not in r, f'caches viejas siguen ahi: {r}'
+        assert any(k.startswith('cecis-') for k in r), f'falta la cache actual: {r}'
+        assert not errors, errors
+
+
 def main(argv):
     names = argv or list(TESTS)
     unknown = [n for n in names if n not in TESTS]

@@ -12,7 +12,7 @@ function modal(html, onMount) {
 }
 function showScreen(cls, html) {
   const a = $('#app'); $$('.screen,.modal-bg,.toast', a).forEach(e => e.remove());
-  const d = document.createElement('div'); d.className = 'screen ' + cls; d.innerHTML = html; a.appendChild(d); return d;
+  const d = document.createElement('div'); d.className = 'screen ' + cls; d.setAttribute('role', 'main'); d.innerHTML = html; a.appendChild(d); return d;
 }
 function refreshCoins() {
   const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), to = S.coins;
