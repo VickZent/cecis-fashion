@@ -1,0 +1,68 @@
+# Salon 3D: herramientas de la fase 0 (prueba de arte)
+
+Todo esto es herramienta de desarrollo. Nada de esta carpeta se carga en el juego: el juego solo recibe los `.glb`
+terminados (y solo cuando la fase 0 se apruebe). El juego pesa menos de 3 MB al inicio y eso no se toca aqui.
+
+## Presupuesto de un personaje (`budget.py`)
+
+Maximo por `.glb`: 12000 triangulos, 65 huesos, 6 materiales, 900000 bytes.
+
+    python3 budget.py assets/c1.glb        # imprime el informe en JSON; sale con 1 si se pasa
+    python3 -m pytest test_budget.py test_assets.py -q
+
+`budget.py` solo lee el trozo JSON del GLB, asi que funciona aunque la malla este comprimida con Draco.
+
+## Cuerpo base (`blender/build_character.py`)
+
+Construye `assets/c1.glb` (esqueleto de Mixamo + cuerpo con piel) y `assets/c1.face_uv.json` (donde pintar la cara).
+
+Entorno (una vez):
+
+    uv venv --python 3.11 /home/claude/work/blender/venv
+    /home/claude/work/blender/venv/bin/pip install bpy==5.0.1
+
+Datos de origen: los archivos de DATOS de MPFB2 (MakeHuman Community, licencia CC0), clonados en
+`/home/claude/work/blender/mpfb2` (o la ruta de `--mpfb-data` / variable `MPFB2_DATA`). Se usan solo estos tres:
+`3dobjs/base.obj`, `rigs/standard/rig.mixamo.json`, `rigs/standard/weights.mixamo.json`.
+
+**Ruta B (decidida con Vick):** no se ejecuta ni se copia codigo de MPFB2 (es GPL-3). El script es propio y solo lee
+esos archivos de datos. Ningun archivo de este repositorio deriva del codigo de MPFB2.
+
+    /home/claude/work/blender/venv/bin/python blender/build_character.py --until body --out assets/c1.glb
+
+Opciones: `--until body|layers|anim` (por ahora solo `body`), `--body-tris 6000`, `--mpfb-data RUTA`.
+
+### Como se arma
+
+- La malla base de MakeHuman es una mujer joven promedio; se usa tal cual, sin objetivos macro (el objetivo
+  `universal-female-young-averagemuscle-averageweight` esta vacio). Coordenadas de MakeHuman: y arriba, z al frente,
+  decimetros. Se pasan a Blender con `(x*0.1, -z*0.1, y*0.1 + suelo)` para que los pies queden en z = 0; al exportar,
+  el personaje mira a +Z.
+- Los 52 huesos `mixamorig:*` salen del JSON del rig. Cabeza y cola de cada hueso se recalculan con su estrategia
+  (`MEAN` de vertices o `CUBE` = centro de un cubo `joint-*`), porque las posiciones por defecto del JSON son para otro
+  cuerpo.
+- Los pesos de piel salen de `weights.mixamo.json`.
+- Los globos oculares de MakeHuman quedan detras de la piel (la malla tiene los parpados cerrados), asi que no se
+  exportan: los ojos se pintan sobre la piel con la textura de la cara.
+- Reduccion de triangulos: **uniforme** (Decimate sin grupo de vertices), 26756 -> 6000. Probar a proteger la cabeza
+  con un grupo de vertices hacia que la reduccion se concentrara en el resto del cuerpo (se quedaba en 18 mil) o que
+  destruyera el cuerpo si se invertia el grupo. La cabeza tiene mas de la mitad de la geometria; si el cuerpo o las
+  manos se ven toscos en el tablero de la tarea 7, se sube `--body-tris` (hasta 12000, el presupuesto).
+- Sombreado suave (si no, el exportador duplica vertices por cara: 205 KB en vez de 66 KB).
+- Materiales: `skin` (indice 0) y `face` (indice 1, las caras que estan a la altura de la cabeza o mas arriba); en la
+  tarea 3 se agregan `hair`, `top`, `bottom`, `shoes` (total 6, el tope).
+- Exportacion glTF binaria con compresion Draco nivel 6. El exportador avisa de "mas de 4 influencias por vertice" y
+  conserva las 4 mayores; es lo esperado.
+
+### `assets/c1.face_uv.json`
+
+Donde pintar la cara en la textura del material `face`. Las coordenadas estan en convencion glTF (v hacia abajo):
+
+- `eye_l`, `eye_r`, `brow_l`, `brow_r`, `mouth`: centros `[u, v]`. Los ojos caen sobre la abertura del parpado; las
+  cejas y la boca salen de distancias fijas respecto a la linea de los ojos (cejas 0.2 dm arriba, boca 0.65 dm abajo).
+- La UV de la cara de la malla base esta **girada 90 grados** y no es cuadrada: arriba-abajo de la cara es el eje `u`
+  (crece hacia abajo) y de lado a lado es el eje `v`. Por eso se agregan tres claves extra:
+  `up` (vector unitario en UV de la boca hacia la frente), `uv_per_dm_up` y `uv_per_dm_side` (cuanta UV recorre un
+  decimetro hacia arriba y hacia el lado). Quien pinte la cara (tarea 6) debe dibujar los rasgos rotados con `up` y
+  con esas escalas.
+- Las posiciones de cejas y boca son estimaciones; se revisan a ojo en las tareas 6 y 7.
