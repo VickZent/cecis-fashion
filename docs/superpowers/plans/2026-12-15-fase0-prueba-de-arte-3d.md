@@ -180,3 +180,23 @@ Defectos vistos en el tablero de la tarea 8: zapatos con dedos marcados, la fald
 - [ ] **Step 3: Pintura de la cara.** Pestañas sueltas que nacen dentro de la línea gruesa y se abren hacia afuera; rabillo de 6 cm de UV; pliegue del párpado a 26 % de opacidad; comisuras de la boca 0.026 dm arriba.
 - [ ] **Step 4: Todo en verde** (`python3 -m pytest -q`, `node --test`, `node build.mjs`, `python3 qa_viewer.py`), regenerar el tablero, revisarlo a ojo y mandarlo a Vick; publicar el visor de nuevo (mismo artefacto).
 - [ ] **Step 5: Commit** por rutas y anotar en el ledger `Task 9: complete` con `task-done`.
+
+### Task 10: Acercar el modelo al estilo de las imágenes de referencia de Vick (añadida el 2026-12-15 por su pedido: "Sigue puliendo todo los defectos que vayan saliendo y que quede como las imagenes que te adjunto")
+
+Las referencias muestran jóvenes esbeltas de cabeza redonda y ojos grandes y brillantes, cabello largo con volumen, flequillo y reflejos, ropa con textura (tank acanalado, falda plisada) y accesorios. Se imita el ESTILO con personajes originales (no se copia ningún personaje); el presupuesto móvil (12000 triángulos por clienta, 17 clones) acota el detalle.
+
+**Files:**
+- Create: `tools/salon3d/blender/body_shape.py` (forma del cuerpo a partir de los datos CC0 de MPFB2: macros de edad, género, peso, altura y proporciones, más una lista de objetivos de estilo para cara joven; `fit_height` deja el cuerpo exactamente a 1.666 m), `tools/salon3d/test_body_shape.py`
+- Modify: `tools/salon3d/blender/build_character.py` (usa `body_shape` con los ganchos `CECI_SHAPE` y `CECI_SHAPE_SPEC`; `Spine1` en el anillo del torso; cabello con volumen, flequillo en cortina, ondas y puntas afinadas; falda plisada; textura acanalada en la blusa de tirantes), `tools/salon3d/assets/c1.glb`, `tools/salon3d/assets/c1.face_uv.json`
+- Modify: `tools/salon3d/viewer/src/hair_paint.js` (reflejo en anillo y mechones brillantes), `tools/salon3d/viewer/src/face_paint.js` (ojos más grandes y brillantes, rubor, pecas, sombreado), `tools/salon3d/viewer/src/main.js` (mapa de rugosidad de la cara, `api.orbit`, luz de relleno)
+- Test: `tools/salon3d/test_body_shape.py`, `tools/salon3d/qa_viewer.py`
+
+**Interfaces:**
+- Consumes: `read_obj`, `build_body` (tarea 2); `api.cast`, `api.castMany`, `api.seek` (tarea 9).
+- Produces: `body_shape.shape_vertices(V, data_dir, spec=None)`, `body_shape.fit_height(V, n_body, height_dm)`; `api.orbit(az, el)` gira la cámara del visor.
+
+- [ ] **Step 1: Pruebas primero.** `test_body_shape.py`: pesos de macros suman 1, el cuerpo por defecto es de mujer joven (sin objetivos de hombre, bebé, niña ni anciana), `fit_height` deja 1.666 m, cada objetivo de estilo existe y mueve vértices, la cabeza queda más ancha que alta. `qa_viewer.py`: (a) `test_hair_has_volume` (el cabello rebasa la cabeza en el perfil por al menos 2 cm a la altura de la coronilla), (b) `test_hair_has_curtain_bangs` (de frente, la mayoría de los rayos entre la ceja y la línea del cabello tocan cabello salvo en la raya), (c) `test_face_material_is_glossy_in_the_eyes` (la rugosidad pintada es menor en el ojo que en la mejilla), (d) `test_skirt_has_pleats` (el radio del dobladillo varía en al menos 8 ondas).
+- [ ] **Step 2: Modelo.** `body_shape` como en la interfaz; objetivos de estilo moderados (cabeza redonda, barbilla y nariz pequeñas, ojos grandes). Cabello: volumen en la coronilla y los lados, flequillo en cortina con la raya al centro, ondas suaves y puntas afinadas en la geometría. Falda con pliegues; blusa con costillas. Reconstruir `assets/c1.glb`; `budget.py` pasa.
+- [ ] **Step 3: Pintura y luz.** Reflejo en anillo del cabello; ojos con brillo grande y pestañas; rubor y pecas suaves; rugosidad por zonas; luz de relleno cálida.
+- [ ] **Step 4: Todo en verde**, regenerar el tablero, compararlo a ojo con las referencias, mandarlo a Vick y publicar el visor de nuevo.
+- [ ] **Step 5: Commit** por rutas y `task-done` con el comando completo.
