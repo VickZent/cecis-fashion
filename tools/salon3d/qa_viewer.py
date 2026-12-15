@@ -4,6 +4,7 @@ Uso: cd tools/salon3d && node build.mjs && python3 qa_viewer.py
 Sirve `dist/` en un puerto libre de 127.0.0.1 y abre cada prueba en una pagina nueva.
 Necesita: pip install playwright pytest  y Chrome en /usr/bin/google-chrome (o QA_CHROME).
 """
+import base64
 import contextlib
 import functools
 import http.server
@@ -45,7 +46,7 @@ def chrome():
 
 
 @contextlib.contextmanager
-def open_viewer(chrome, vw=390, vh=844, init_script=None, block=None, wait_ready=True):
+def open_viewer(chrome, vw=390, vh=844, init_script=None, block=None, wait_ready=True, setup=None):
     """Entrega (page, errors). `errors` junta errores no capturados y de consola (menos fallos de carga de red)."""
     assert os.path.isdir(DIST), "falta tools/salon3d/dist: corre `node build.mjs` primero"
     ctx = chrome.new_context(viewport={"width": vw, "height": vh}, device_scale_factor=1)
@@ -57,6 +58,8 @@ def open_viewer(chrome, vw=390, vh=844, init_script=None, block=None, wait_ready
         page.add_init_script(init_script)
     if block:
         page.route(block, lambda route: route.abort())
+    if setup:
+        setup(page)
     try:
         page.goto("http://127.0.0.1:%d/index.html" % _port())
         if wait_ready:
@@ -88,10 +91,33 @@ def test_walk_moves_the_skeleton(chrome):
 
 
 def test_missing_asset_shows_message(chrome):
-    with open_viewer(chrome, block="**/c1.glb", wait_ready=False) as (page, errors):
+    with open_viewer(chrome, block="**/c1.glb*", wait_ready=False) as (page, errors):
         page.wait_for_function("document.querySelector('#msg') && document.querySelector('#msg').textContent.trim() !== ''", timeout=15000)
         assert page.inner_text("#msg").strip() == "No se pudo cargar a la clienta"
         assert page.evaluate("window.__salon3d.ready") is False
+        assert errors == []
+
+
+def test_loads_when_wasm_decoder_is_blocked(chrome):
+    # Si el servidor no entrega el decodificador WebAssembly, el visor usa el de JavaScript y la clienta aparece igual.
+    with open_viewer(chrome, block="**/*.wasm") as (page, errors):
+        assert {"idle", "walk", "sit"} <= set(page.evaluate("window.__salon3d.clips"))
+        assert page.evaluate("window.__salon3d.error") is None
+        assert errors == []
+
+
+def test_loads_from_base64_when_glb_is_not_served(chrome):
+    # El servidor de artefactos no sirve .glb: ahi la clienta viaja como c1.glb.txt (base64) y el visor la decodifica.
+    with open(os.path.join(HERE, "assets", "c1.glb"), "rb") as f:
+        b64 = base64.b64encode(f.read())
+
+    def setup(page):
+        page.route("**/c1.glb", lambda r: r.fulfill(status=404, body="no"))
+        page.route("**/c1.glb.txt", lambda r: r.fulfill(status=200, content_type="text/plain", body=b64))
+
+    with open_viewer(chrome, setup=setup) as (page, errors):
+        assert {"idle", "walk", "sit"} <= set(page.evaluate("window.__salon3d.clips"))
+        assert page.evaluate("window.__salon3d.error") is None
         assert errors == []
 
 

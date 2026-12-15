@@ -96,17 +96,45 @@ async function main() {
   box(2.6, 1.0, 0.6, white, 0, 0.5, -5.2); box(2.7, 0.06, 0.7, gold, 0, 1.03, -5.2);
 
   /* ---------- carga ---------- */
-  let gltf, faceUv;
-  try {
+  // Primero con el decodificador WebAssembly; si el servidor no lo entrega (tipo de archivo), con el de JavaScript.
+  // El servidor de artefactos no sirve .glb: ahi la clienta viaja como c1.glb.txt (base64) y se decodifica aqui.
+  async function fetchGlb() {
+    try {
+      const r = await fetch("c1.glb");
+      if (r.ok) {
+        const b = await r.arrayBuffer();
+        if (b.byteLength > 4 && new DataView(b).getUint32(0, true) === 0x46546c67) return b; // "glTF"
+      }
+    } catch (_) { /* cae al respaldo */ }
+    const r = await fetch("c1.glb.txt");
+    if (!r.ok) throw new Error("glb " + r.status);
+    const bin = atob((await r.text()).trim());
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  }
+  async function loadAssets(decoderType) {
     const draco = new DRACOLoader();
     draco.setDecoderPath("draco/");
+    draco.setDecoderConfig({ type: decoderType });
     const loader = new GLTFLoader();
     loader.setDRACOLoader(draco);
-    [gltf, faceUv] = await Promise.all([
-      loader.loadAsync("c1.glb"),
-      fetch("c1.face_uv.json").then((r) => { if (!r.ok) throw new Error("face_uv " + r.status); return r.json(); }),
-    ]);
-    draco.dispose();
+    try {
+      return await Promise.all([
+        fetchGlb().then((buf) => loader.parseAsync(buf, "")),
+        fetch("c1.face_uv.json").then((r) => { if (!r.ok) throw new Error("face_uv " + r.status); return r.json(); }),
+      ]);
+    } finally {
+      draco.dispose();
+    }
+  }
+  let gltf, faceUv;
+  try {
+    try {
+      [gltf, faceUv] = await loadAssets("wasm");
+    } catch (_) {
+      [gltf, faceUv] = await loadAssets("js");
+    }
   } catch (_) {
     return fail(MSG_ASSET);
   }
@@ -251,6 +279,7 @@ async function main() {
   const panel = $("#panel");
   function usableRect() {
     const W = window.innerWidth, H = window.innerHeight, p = panel.getBoundingClientRect();
+    if (p.width === 0 || p.height === 0) return { x: 0, y: 0, w: W, h: H };                  // panel oculto (capturas del tablero)
     if (p.width >= W * 0.9) return { x: 0, y: 0, w: W, h: Math.max(H * 0.35, p.top) };   // panel abajo (vertical)
     return { x: 0, y: 0, w: Math.max(W * 0.35, p.left), h: H };                              // panel al lado (horizontal)
   }

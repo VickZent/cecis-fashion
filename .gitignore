@@ -10,3 +10,4 @@ android/
 tools/salon3d/dist/
 __pycache__/
 .pytest_cache/
+tools/salon3d/board/*.png

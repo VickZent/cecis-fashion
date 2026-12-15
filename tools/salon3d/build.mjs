@@ -1,7 +1,7 @@
 // Empaqueta el visor de la fase 0 en tools/salon3d/dist/ (carpeta ignorada por git; no forma parte del juego).
 // Uso: cd tools/salon3d && node build.mjs
 import { build } from "esbuild";
-import { cpSync, mkdirSync, rmSync, existsSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,6 +40,8 @@ await build({
 
 cpSync(join(here, "viewer", "index.html"), join(dist, "index.html"));
 cpSync(join(here, "assets", "c1.glb"), join(dist, "c1.glb"));
+// Copia en base64 para hospedajes que no sirven .glb (el visor la usa solo si c1.glb no llega).
+writeFileSync(join(dist, "c1.glb.txt"), readFileSync(join(here, "assets", "c1.glb")).toString("base64"));
 cpSync(join(here, "assets", "c1.face_uv.json"), join(dist, "c1.face_uv.json"));
 // El visor usa ART (paletas), DATA (colores de blusa) y CAST (la clienta c1) tal como estan en el juego.
 for (const f of ["art.js", "data.js", "cast.js"]) cpSync(join(repo, "www", "js", f), join(dist, f));
