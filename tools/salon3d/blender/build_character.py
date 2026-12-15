@@ -14,6 +14,7 @@ import argparse
 import collections
 import gzip
 import json
+import math
 import os
 import sys
 
@@ -24,9 +25,11 @@ STAGES = ["body", "layers", "anim"]
 SKIN_HEX = "#f0cdb2"        # color de arranque; el visor lo cambia segun la persona
 
 # Puntos de referencia de la cara (decimetros de MakeHuman: 1 dm = 10 cm), medidos desde el centro de los ojos.
-# Se ubican en 3D y se proyectan a la UV del vertice de piel mas adelantado en ese punto.
-BROW_ABOVE_EYE = 0.2
+# Se ubican en 3D y se proyectan de frente sobre la textura de la cara (ver `face_projection`).
+BROW_ABOVE_EYE = 0.38
+NOSE_BELOW_EYE = 0.35
 MOUTH_BELOW_EYE = 0.65
+FACE_BELOW_HEAD_JOINT = 0.035   # m: el material de la cara baja un poco del hueso de la cabeza para incluir el menton
 
 # ---------------------------------------------------------------- datos CC0 (python puro)
 
@@ -70,51 +73,41 @@ def to_blender(p, ground):
     return (p[0] * SCALE, -p[2] * SCALE, p[1] * SCALE + ground)
 
 
-def skin_uv_patch(V, VT, body_faces, x, y, radius=0.12, patch=0.15):
-    """UV (convencion glTF, v hacia abajo) de la piel del frente de la cara en torno a (x, y) en decimetros.
+def face_projection(head_points):
+    """Proyeccion frontal de la cabeza sobre la textura cuadrada de la cara.
 
-    Se toma el vertice mas adelantado dentro de `radius` como referencia de isla UV y se promedian las UV de los
-    vertices a menos de `patch` que esten en esa misma isla (a menos de 0.03 en UV): asi no se mezclan islas
-    distintas a ambos lados de una costura.
+    Devuelve (proyectar, por_metro): proyectar(x, z) -> (u, v_arriba) con la cabeza centrada y escalada para llenar la
+    textura (v crece hacia arriba, como en Blender; el exportador lo vuelve v hacia abajo de glTF). La UV de MakeHuman
+    ocupaba solo un cuarto de la textura: los ojos salian de unos 18 px y la cara parecia plana.
     """
-    pairs = {(v, vt) for face in body_faces for v, vt in face if V[v][2] > 1.0}
-    dist2 = lambda v: (V[v][0] - x) ** 2 + (V[v][1] - y) ** 2
-    ref_v, ref_vt = max(((v, vt) for v, vt in pairs if dist2(v) <= radius ** 2), key=lambda p: V[p[0]][2])
-    ru, rv = VT[ref_vt]
-    local = [VT[vt] for v, vt in pairs if dist2(v) <= patch ** 2 and abs(VT[vt][0] - ru) < 0.03 and abs(VT[vt][1] - rv) < 0.03]
-    return [sum(u for u, _ in local) / len(local), 1.0 - sum(w for _, w in local) / len(local)]
+    xs = [p[0] for p in head_points]
+    zs = [p[2] for p in head_points]
+    xc, zc = (max(xs) + min(xs)) / 2, (max(zs) + min(zs)) / 2
+    per_m = 1.0 / (max(max(zs) - min(zs), max(xs) - min(xs)) + 0.02)
+    return (lambda x, z: (0.5 + (x - xc) * per_m, 0.5 + (z - zc) * per_m)), per_m
 
 
-def face_landmarks(V, VT, faces_by_group):
-    """Centros UV de ojos, cejas y boca, y la orientacion y escala del rostro en la UV.
+def face_landmarks(V, faces_by_group, ground, project, per_m):
+    """Centros (u, v de glTF) de ojos, cejas, nariz y boca sobre la proyeccion frontal, y su escala.
 
-    La UV de la cara esta girada 90 grados y es anisotropica; por eso, ademas de los centros, se guardan `up`
-    (vector unitario en la UV que va de la boca a la frente) y `uv_per_dm_up` / `uv_per_dm_side` (cuanta UV recorre
-    un decimetro hacia arriba y hacia el lado), para que quien pinte la textura dibuje los rasgos con su forma y
-    tamano reales. La posicion de los ojos sale de los helpers de globo ocular de MakeHuman (solo su centro).
+    Con una proyeccion frontal "arriba" es -v (en glTF v crece hacia abajo) y las dos escalas son iguales:
+    `uv_per_dm_up` = `uv_per_dm_side` = UV por decimetro. Quien pinte la cara (visor) dibuja en decimetros
+    desde cada centro.
     """
-    eye_l = mean_point(V, group_vertices(faces_by_group, "helper-l-eye"))
-    eye_r = mean_point(V, group_vertices(faces_by_group, "helper-r-eye"))
-    body = faces_by_group["body"]
-    skin = lambda x, y: skin_uv_patch(V, VT, body, x, y)
-    eye_y = (eye_l[1] + eye_r[1]) / 2
-    uv = {
-        "eye_l": skin(eye_l[0], eye_l[1]),
-        "eye_r": skin(eye_r[0], eye_r[1]),
-        "brow_l": skin(eye_l[0], eye_y + BROW_ABOVE_EYE),
-        "brow_r": skin(eye_r[0], eye_y + BROW_ABOVE_EYE),
-        "mouth": skin(0.0, eye_y - MOUTH_BELOW_EYE),
-    }
-    brow_mid = [(uv["brow_l"][k] + uv["brow_r"][k]) / 2 for k in (0, 1)]
-    up = [brow_mid[k] - uv["mouth"][k] for k in (0, 1)]
-    up_len = (up[0] ** 2 + up[1] ** 2) ** 0.5
-    side = [uv["eye_l"][k] - uv["eye_r"][k] for k in (0, 1)]
-    side_len = (side[0] ** 2 + side[1] ** 2) ** 0.5
-    r4 = lambda seq: [round(c, 4) for c in seq]
-    out = {k: r4(c) for k, c in uv.items()}
-    out["up"] = r4([c / up_len for c in up])
-    out["uv_per_dm_up"] = round(up_len / (MOUTH_BELOW_EYE + BROW_ABOVE_EYE), 4)
-    out["uv_per_dm_side"] = round(side_len / (eye_l[0] - eye_r[0]), 4)
+    eye_l = to_blender(mean_point(V, group_vertices(faces_by_group, "helper-l-eye")), ground)
+    eye_r = to_blender(mean_point(V, group_vertices(faces_by_group, "helper-r-eye")), ground)
+    eye_z = (eye_l[2] + eye_r[2]) / 2
+    at = lambda x, dz_dm: project(x, eye_z + dz_dm * SCALE)
+    out = {}
+    for key, (x, dz) in {
+        "eye_l": (eye_l[0], 0.0), "eye_r": (eye_r[0], 0.0),
+        "brow_l": (eye_l[0], BROW_ABOVE_EYE), "brow_r": (eye_r[0], BROW_ABOVE_EYE),
+        "nose": (0.0, -NOSE_BELOW_EYE), "mouth": (0.0, -MOUTH_BELOW_EYE),
+    }.items():
+        u, v_up = at(x, dz)
+        out[key] = [round(u, 4), round(1.0 - v_up, 4)]
+    out["up"] = [0, -1]
+    out["uv_per_dm_up"] = out["uv_per_dm_side"] = round(per_m * SCALE, 4)
     return out
 
 
@@ -197,10 +190,24 @@ def build_body(bpy, data_dir, target_tris):
     obj.data.materials.append(face_mat)
     for poly in obj.data.polygons:
         zs = [obj.data.vertices[i].co.z for i in poly.vertices]
-        poly.material_index = 1 if min(zs) >= head_z else 0
+        poly.material_index = 1 if min(zs) >= head_z - FACE_BELOW_HEAD_JOINT else 0   # incluye la quijada: el menton se pinta
     counts = collections.Counter(p.material_index for p in obj.data.polygons)
     print("caras por material (0=piel, 1=cara):", dict(counts), "| triangulos:", sum(len(p.vertices) - 2 for p in obj.data.polygons))
     obj.data.polygons.foreach_set("use_smooth", [True] * len(obj.data.polygons))
+
+    # UV de la cara: proyeccion frontal que llena la textura. Los vertices de la mitad de atras de la cabeza van a una
+    # esquina sin rasgos (el cabello los tapa; asi los ojos no se asoman por detras).
+    head_idx = {i for poly in obj.data.polygons if poly.material_index == 1 for i in poly.vertices}
+    head_pts = [obj.data.vertices[i].co for i in head_idx]
+    project, per_m = face_projection(head_pts)
+    back_y = sum(c.y for c in head_pts) / len(head_pts) + 0.02
+    uv_data = obj.data.uv_layers.active.data
+    for poly in obj.data.polygons:
+        if poly.material_index != 1:
+            continue
+        for li, vi in zip(poly.loop_indices, poly.vertices):
+            co = obj.data.vertices[vi].co
+            uv_data[li].uv = (0.02, 0.02) if co.y > back_y else project(co.x, co.z)
 
     # armadura
     obj.parent = arm
@@ -208,7 +215,7 @@ def build_body(bpy, data_dir, target_tris):
     mod.object = arm
     eyes = [mean_point(V, group_vertices(faces_by_group, g)) for g in ("helper-l-eye", "helper-r-eye")]
     eye = to_blender(tuple(sum(e[k] for e in eyes) / 2 for k in range(3)), ground)
-    return {"body": obj, "armature": arm, "eye": eye, "face_uv": face_landmarks(V, VT, faces_by_group)}
+    return {"body": obj, "armature": arm, "eye": eye, "face_uv": face_landmarks(V, faces_by_group, ground, project, per_m)}
 
 
 # ---------------------------------------------------------------- capas (cabello, ropa, zapatos)
@@ -278,6 +285,26 @@ def conform_bm(body, keep, inflate):
     return bm
 
 
+def merge_bm(a, b):
+    """Agrega las caras de b a a (con sus pesos) y libera b."""
+    mesh = None
+    import bpy
+    tmp = bpy.data.meshes.new("merge_tmp")
+    b.to_mesh(tmp)
+    b.free()
+    a.from_mesh(tmp)
+    bpy.data.meshes.remove(tmp)
+    return a
+
+
+def cut_plane(bm, point, normal, keep_positive=True):
+    """Corta bm con un plano y quita lo que queda del otro lado de la normal: el borde sale recto y no escalonado por triangulos."""
+    import bmesh
+    geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
+    bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=point, plane_no=normal,
+                           clear_inner=keep_positive, clear_outer=not keep_positive)
+
+
 def add_shell(bm, body, rings, phi0, phi1, segs, weight_fn):
     """Agrega a bm una superficie abierta o cerrada que une anillos elipticos (z, cx, cy, a, b) de arriba a abajo.
 
@@ -339,13 +366,22 @@ def build_layers(bpy, ctx):
     bm = conform_bm(body, lambda f: all(dom.get(v.index) in FOOT_BONES for v in f.verts) and cen(f).z < 0.10, 0.006)
     out["shoes"] = bm_to_layer(bpy, bm, body, arm, "shoes", mats["shoes"])
 
-    # --- blusa de tirantes: el torso entre la cintura y la axila, mas dos tirantes sobre los hombros
-    def tirantes(f):
-        c = cen(f)
-        if torso_face(f, dom, 1.04, 1.28):
-            return True
-        return 1.28 < c.z <= 1.425 and 0.045 <= abs(c.x) <= 0.085 and votes(f, dom, ARM_BONES) < 2
-    out["top_tirantes"] = bm_to_layer(bpy, conform_bm(body, tirantes, 0.006), body, arm, "top_tirantes", mats["top"])
+    # --- blusa de tirantes: el torso entre la cintura y la axila, mas dos tirantes sobre los hombros. Se seleccionan
+    # las caras con holgura y los bordes se cortan con planos: asi el escote y los tirantes salen rectos, no en dientes de sierra.
+    TOP_Z0, TOP_Z1, STRAP_X0, STRAP_X1, STRAP_Z1 = 1.04, 1.28, 0.045, 0.085, 1.43
+    bm = conform_bm(body, lambda f: torso_face(f, dom, TOP_Z0 - 0.06, TOP_Z1 + 0.06), 0.006)
+    cut_plane(bm, (0, 0, TOP_Z0), (0, 0, 1), True)
+    cut_plane(bm, (0, 0, TOP_Z1), (0, 0, 1), False)
+    out["top_tirantes"] = bm
+    for sign in (1, -1):
+        strap = conform_bm(body, lambda f: TOP_Z1 - 0.06 < cen(f).z <= STRAP_Z1 + 0.04 and STRAP_X0 - 0.03 <= abs(cen(f).x) <= STRAP_X1 + 0.03
+                           and cen(f).x * sign > 0 and votes(f, dom, ARM_BONES) < 2, 0.006)
+        cut_plane(strap, (sign * STRAP_X0, 0, 0), (sign, 0, 0), True)
+        cut_plane(strap, (sign * STRAP_X1, 0, 0), (sign, 0, 0), False)
+        cut_plane(strap, (0, 0, TOP_Z1 - 0.02), (0, 0, 1), True)
+        cut_plane(strap, (0, 0, STRAP_Z1), (0, 0, 1), False)
+        out["top_tirantes"] = merge_bm(out["top_tirantes"], strap)
+    out["top_tirantes"] = bm_to_layer(bpy, out["top_tirantes"], body, arm, "top_tirantes", mats["top"])
 
     # --- blusa de cuello: torso hasta el cuello y mangas cortas (40% del brazo)
     arms = {1: bone("LeftArm"), -1: bone("RightArm")}
@@ -380,18 +416,10 @@ def build_layers(bpy, ctx):
     add_shell(bm, body, rings, 0.0, 2 * math.pi, 28, falda_w)
     out["bottom_falda"] = bm_to_layer(bpy, bm, body, arm, "bottom_falda", mats["bottom"])
 
-    # --- cabello: casquete que sigue la cabeza + cortina atras y a los lados (larga hasta media espalda, corta hasta la barbilla)
-    head_front = slab_ellipse(body, dom, eye_z + 0.02, {"Head"})
-    hcx, hcy, ha, hb = head_front
-
-    def cap(f):
-        c = cen(f)
-        if {dom.get(v.index) for v in f.verts} != {"Head"}:
-            return False
-        front = eye_z + 0.055
-        back = eye_z - 0.03
-        t = clamp01((c.y - (hcy - 0.03)) / 0.10)
-        return c.z > front + (back - front) * t
+    # --- cabello: cascaron propio (no un recorte del cuerpo) con UV: u = vuelta a la cabeza empezando por atras
+    # (0.5 = frente), v = 0 en la coronilla y 1 en la punta. La textura de mechones se pinta en el visor.
+    top_z = max(v.co.z for v in body.data.vertices if dom.get(v.index) == "Head")
+    hcx, hcy, ha, hb = slab_ellipse(body, dom, eye_z + 0.02, {"Head"})
 
     def pelo_w(z, x, y):
         t = clamp01((1.47 - z) / 0.17)
@@ -399,21 +427,87 @@ def build_layers(bpy, ctx):
             return {"Spine2": 0.6, "Spine1": 0.4}
         return {"Head": 1 - t, "Spine2": t} if t < 1 else {"Spine2": 1.0}
 
+    def head_ring(z, extra):
+        cx, cy, a, b = slab_ellipse(body, dom, z, {"Head"})
+        return (z, cx, cy, a + extra, b + extra)
+
     def torso_ring(z, extra):
         cx, cy, a, b = slab_ellipse(body, dom, z, {"Neck", "Spine2", "LeftShoulder", "RightShoulder"}, 0.03)
         return (z, cx, cy, a + extra, b + extra)
 
-    def head_ring(z, extra):
-        return (z, hcx, hcy, ha + extra, hb + extra)
-
     chin = eye_z - 0.09
-    larga = [head_ring(eye_z, 0.018), head_ring(chin, 0.028), torso_ring(1.42, 0.03), torso_ring(1.34, 0.03),
-             torso_ring(1.22, 0.035), torso_ring(1.12, 0.04)]
-    corta = [head_ring(eye_z, 0.02), head_ring(eye_z - 0.05, 0.03), head_ring(chin, 0.03)]
-    for name, infl, rings_h in (("hair_long", 0.014, larga), ("hair_short", 0.02, corta)):
-        bm = conform_bm(body, cap, infl)
-        add_shell(bm, body, rings_h, -0.25, math.pi + 0.25, 20, pelo_w)
-        out[name] = bm_to_layer(bpy, bm, body, arm, name, mats["hair"])
+    crown = head_ring(top_z - 0.02, 0.02)
+    dome = [(top_z + 0.026, crown[1], crown[2], 0.004, 0.004),
+            (top_z + 0.018, crown[1], crown[2], crown[3] * 0.32, crown[4] * 0.32),
+            (top_z + 0.004, crown[1], crown[2], crown[3] * 0.68, crown[4] * 0.68),
+            crown, head_ring(top_z - 0.06, 0.022), head_ring(eye_z + 0.02, 0.022), head_ring(eye_z - 0.03, 0.028),
+            head_ring(chin, 0.03)]
+    larga = dome + [torso_ring(1.42, 0.03), torso_ring(1.34, 0.03), torso_ring(1.22, 0.035), torso_ring(1.12, 0.04)]
+    corta = dome
+    hairline = eye_z + 0.09
+
+    def ring_at(rings, z):
+        """Elipse (cx, cy, a, b) a la altura z: interpolacion lineal entre anillos (de arriba a abajo)."""
+        if z >= rings[0][0]:
+            return rings[0][1:]
+        for r0, r1 in zip(rings, rings[1:]):
+            if z >= r1[0]:
+                t = (r0[0] - z) / (r0[0] - r1[0])
+                return tuple(r0[k] + (r1[k] - r0[k]) * t for k in range(1, 5))
+        return rings[-1][1:]
+
+    def hem(style, dth):
+        """Altura donde termina el cabello en la columna que esta dth radianes del frente."""
+        end = chin if style == "corta" else 1.22 - 0.12 * smoothstep(math.radians(90), math.radians(150), dth)
+        arc = hairline - 0.035 + 0.047 * (1 - smoothstep(0, math.radians(50), dth))      # linea del cabello en arco: mas alta en la raya, baja hacia las sienes
+        return arc + (end - arc) * smoothstep(math.radians(50), math.radians(74), dth)      # las esquinas de los ojos (~37 grados) quedan despejadas
+
+    def hair_shell(name, style, rings, cols, rows_dome, rows_curtain):
+        bm = bmesh.new()
+        dl = bm.verts.layers.deform.verify()
+        uvl = bm.loops.layers.uv.new("UVMap")
+        z_split = chin - 0.005
+        grid = []
+        for j in range(cols + 1):
+            th = math.pi / 2 + 2 * math.pi * j / cols
+            dth = abs((th - 1.5 * math.pi + math.pi) % (2 * math.pi) - math.pi)
+            end = hem(style, dth)
+            zs = [top_z + 0.026]
+            zA = max(end, z_split)
+            zs += [zs[0] + (zA - zs[0]) * (i + 1) / rows_dome for i in range(rows_dome)]
+            if end < z_split and rows_curtain:
+                zs += [z_split + (end - z_split) * (i + 1) / rows_curtain for i in range(rows_curtain)]
+            col = []
+            for z in zs:
+                cx, cy, a, b = ring_at(rings, z)
+                v = bm.verts.new((cx + a * math.cos(th), cy + b * math.sin(th), z))
+                for bone, w in pelo_w(z, v.co.x, v.co.y).items():
+                    v[dl][body.vertex_groups[PREFIX + bone].index] = w
+                col.append((v, (zs[0] - z) / (zs[0] - zs[-1])))
+            while len(col) < 1 + rows_dome + rows_curtain:      # columnas sin cortina: se repite la punta (caras degeneradas se omiten)
+                col.append(col[-1])
+            grid.append(col)
+        for j in range(cols):
+            for i in range(len(grid[j]) - 1):
+                quad = [(j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i)]
+                verts = [grid[jj][ii][0] for jj, ii in quad]
+                if len({id(v) for v in verts}) < 3 or (grid[j][i][0] is grid[j][i + 1][0] and grid[j + 1][i][0] is grid[j + 1][i + 1][0]):
+                    continue
+                uniq = []
+                for v in verts:
+                    if v not in uniq:
+                        uniq.append(v)
+                f = bm.faces.new(uniq)
+                for loop in f.loops:
+                    for (jj, ii) in quad:
+                        if grid[jj][ii][0] is loop.vert:
+                            loop[uvl].uv = (jj / cols, 1 - grid[jj][ii][1])      # v de Blender hacia arriba; glTF lo invierte
+                            break
+        return bm
+
+    import bmesh
+    out["hair_long"] = bm_to_layer(bpy, hair_shell("hair_long", "larga", larga, 48, 8, 7), body, arm, "hair_long", mats["hair"])
+    out["hair_short"] = bm_to_layer(bpy, hair_shell("hair_short", "corta", corta, 48, 10, 0), body, arm, "hair_short", mats["hair"])
     return out
 
 

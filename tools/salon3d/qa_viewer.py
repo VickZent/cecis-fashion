@@ -145,11 +145,39 @@ def test_face_paint_hits_mouth_center(chrome):
     with open_viewer(chrome) as (page, errors):
         page.evaluate("window.__salon3d.setPerson({skin: 0})")
         page.wait_for_timeout(300)
-        got = page.evaluate("window.__salon3d.facePixel('mouth')")
+        got = page.evaluate("window.__salon3d.facePixel('mouth', 0.12, 0.04)")     # labio superior, lado izquierdo del arco
         lip = page.evaluate("ART.SKIN[0].lip")
-        want = [int(lip[i:i + 2], 16) for i in (1, 3, 5)]
+        lip_rgb = [int(lip[i:i + 2], 16) for i in (1, 3, 5)]
+        want = [c + (d - c) * 0.14 for c, d in zip(lip_rgb, (0x3a, 0x14, 0x18))]       # el labio superior va 14 % hacia el tono oscuro
         assert all(abs(g - w) <= 12 for g, w in zip(got, want)), (got, want)
         assert errors == []
+
+
+def test_eyes_are_big_enough(chrome):
+    # Los ojos pintados miden al menos 0.45 dm de ancho (el retrato pintado los tiene grandes; antes eran 0.32 dm y de 18 px).
+    with open_viewer(chrome) as (page, errors):
+        page.evaluate("window.__salon3d.setPerson({skin: 1})")
+        page.wait_for_timeout(300)
+        width = page.evaluate("""() => {
+          const api = window.__salon3d, base = api.facePixelRaw(3, 3);
+          const far = (p) => Math.abs(p[0] - base[0]) + Math.abs(p[1] - base[1]) + Math.abs(p[2] - base[2]) > 60;
+          let total = 0;
+          for (const dir of [1, -1]) { let x = 0; while (x < 0.8 && far(api.facePixel('eye_l', dir * x, 0.02))) x += 0.005; total += x; }
+          return total;
+        }""")
+        assert width >= 0.45, width
+        assert errors == []
+
+
+def test_hair_covers_the_whole_scalp(chrome):
+    # Rayos desde 4 alturas y todos los lados (menos la cara) hacia el centro del craneo: el primer objeto que tocan es
+    # siempre cabello. Con el casquete recortado del cuerpo quedaban parches de piel en las sienes.
+    for style in ("liso", "bob"):
+        with open_viewer(chrome) as (page, errors):
+            page.evaluate("window.__salon3d.setPerson({hair: {style: '%s', len: %d}})" % (style, 0 if style == "bob" else 1))
+            page.wait_for_timeout(300)
+            assert page.evaluate("window.__salon3d.scalpMisses()") == [], style
+            assert errors == []
 
 
 if __name__ == "__main__":

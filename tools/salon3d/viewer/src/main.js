@@ -5,12 +5,14 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { personToLayers } from "./person_layers.js";
-import { paintFace, uvToPixel } from "./face_paint.js";
+import { paintFace, faceFrame } from "./face_paint.js";
+import { paintHair } from "./hair_paint.js";
 
 const $ = (s) => document.querySelector(s);
 const MSG_ASSET = "No se pudo cargar a la clienta";
 const MSG_WEBGL = "No se pudo iniciar el 3D en este navegador.";
 const FACE_SIZE = 1024;
+const HAIR_SIZE = 512;
 const FOV = 35;
 const CHAIR_Z = -0.55;
 const STAND_CLIPS = ["idle", "walk"];
@@ -176,13 +178,31 @@ async function main() {
   mats.face.color.set(0xffffff);
   mats.face.needsUpdate = true;
 
+  // El cabello lleva su textura de mechones (el color de la persona va pintado, no como color del material).
+  const hairCanvas = document.createElement("canvas");
+  hairCanvas.width = hairCanvas.height = HAIR_SIZE;
+  const hairCtx = hairCanvas.getContext("2d");
+  const hairTex = new THREE.CanvasTexture(hairCanvas);
+  hairTex.flipY = false;
+  hairTex.colorSpace = THREE.SRGBColorSpace;
+  hairTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  if (mats.hair) {
+    mats.hair.map = hairTex;
+    mats.hair.color.set(0xffffff);
+    mats.hair.alphaTest = 0.5;
+    mats.hair.transparent = false;
+    mats.hair.side = THREE.DoubleSide;
+    mats.hair.needsUpdate = true;
+  }
+
   const show = (names, chosen) => { for (const n of names) for (const o of parts[n] || []) o.visible = n === chosen; };
   function applyPerson() {
     const L = personToLayers(person, ART);
     show(HAIR_LAYERS, L.hair.mesh);
     show(TOP_LAYERS, L.top.mesh);
     mats.skin.color.set(L.skin.base);
-    if (mats.hair) mats.hair.color.set(L.hair.color);
+    paintHair(hairCtx, HAIR_SIZE, L.hair.color);
+    hairTex.needsUpdate = true;
     if (mats.top) mats.top.color.set(L.top.color);
     if (mats.bottom) mats.bottom.color.set(L.bottom.color);
     if (mats.shoes) mats.shoes.color.set(L.shoes.color);
@@ -394,10 +414,39 @@ async function main() {
   api.setPerson = setPerson;
   api.clones = (n) => { setClones(n); pressed($("#clones"), (b) => Number(b.dataset.n) === count); };
   api.hipsPose = () => { const p = hipsBone.position, q = hipsBone.quaternion; return [p.x, p.y, p.z, q.x, q.y, q.z, q.w]; };
-  api.facePixel = (name) => {
-    const [x, y] = uvToPixel(faceUv[name], FACE_SIZE);
-    const d = faceCtx.getImageData(x, y, 1, 1).data;
+  // Pixel de la textura de la cara: en el centro de un rasgo, o desplazado (dx hacia la izquierda del personaje, dy hacia
+  // arriba, en decimetros). facePixelRaw lee un pixel por coordenadas del lienzo.
+  api.facePixelRaw = (x, y) => {
+    const d = faceCtx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
     return [d[0], d[1], d[2]];
+  };
+  api.facePixel = (name, dx = 0, dy = 0) => {
+    const [a, b, c, d, e, f] = faceFrame(faceUv, FACE_SIZE, faceUv[name]);
+    return api.facePixelRaw(a * dx + c * dy + e, b * dx + d * dy + f);
+  };
+  // Rayos desde fuera hacia el centro del craneo: lo primero que tocan en el cuero cabelludo debe ser cabello. Devuelve
+  // los que tocaron otra cosa ([polar, azimut, material]); la cara (azimut 0 = frente) queda fuera.
+  api.scalpMisses = () => {
+    main_.holder.updateMatrixWorld(true);
+    const centre = new THREE.Vector3();
+    main_.head.getWorldPosition(centre);
+    centre.y += 0.11;
+    const meshes = [];
+    main_.root.traverseVisible((o) => { if (o.isMesh) meshes.push(o); });
+    const rc = new THREE.Raycaster(), misses = [];
+    for (const polar of [25, 55, 80, 90]) {
+      for (let az = -180; az < 180; az += 20) {
+        if (polar >= 80 && Math.abs(az) < 70) continue;
+        if (polar === 55 && Math.abs(az) < 40) continue;
+        const p = (polar * Math.PI) / 180, a = (az * Math.PI) / 180;
+        const dir = new THREE.Vector3(Math.sin(p) * Math.sin(a), Math.cos(p), Math.sin(p) * Math.cos(a));
+        rc.set(centre.clone().addScaledVector(dir, 0.6), dir.clone().negate());
+        const hit = rc.intersectObjects(meshes, false)[0];
+        const name = hit ? [].concat(hit.object.material)[0].name : "nada";
+        if (name !== "hair") misses.push([polar, az, name]);
+      }
+    }
+    return misses;
   };
   api.screenBox = () => {
     main_.holder.updateMatrixWorld(true);

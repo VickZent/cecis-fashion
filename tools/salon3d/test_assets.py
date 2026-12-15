@@ -45,3 +45,28 @@ def test_face_uv_centers_in_unit_square():
         assert key in uv, key
         u, v = uv[key]
         assert 0 <= u <= 1 and 0 <= v <= 1, (key, uv[key])
+
+
+def test_face_uv_fills_the_texture():
+    # La cara es una proyeccion frontal que llena la textura: los rasgos caen bien adentro y 1 dm mide al menos 0.35 de UV
+    # (con la UV de MakeHuman eran 0.108: los ojos salian de unos 18 px y la cara parecia plana).
+    uv = json.loads((ASSETS / "c1.face_uv.json").read_text(encoding="utf-8"))
+    for key in ("eye_l", "eye_r", "brow_l", "brow_r", "mouth", "nose"):
+        assert key in uv, key
+        u, v = uv[key]
+        assert 0.05 <= u <= 0.95 and 0.05 <= v <= 0.95, (key, uv[key])
+    assert uv["uv_per_dm_side"] >= 0.35 and uv["uv_per_dm_up"] >= 0.35
+    assert uv["up"] == [0, -1]
+
+
+def test_hair_layers_are_single_uv_mapped_shells():
+    # El cabello es un cascaron propio (una primitiva, con UV para la textura de mechones), no un casquete recortado del cuerpo.
+    from budget import _read_json_chunk
+    gltf = _read_json_chunk(C1.read_bytes())
+    mats = [m["name"] for m in gltf["materials"]]
+    for name in ("hair_long", "hair_short"):
+        mesh = next(m for m in gltf["meshes"] if m["name"].startswith(name))
+        assert len(mesh["primitives"]) == 1, name
+        prim = mesh["primitives"][0]
+        assert "TEXCOORD_0" in prim["attributes"], name
+        assert mats[prim["material"]] == "hair", name
