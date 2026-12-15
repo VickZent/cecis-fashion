@@ -23,6 +23,18 @@ def test_c1_has_mixamo_skeleton():
     assert "body" in r["meshes"]
 
 
+LAYER_MESHES = {"body", "hair_long", "hair_short", "top_tirantes", "top_cuello", "bottom_falda", "shoes"}
+
+
+def test_c1_has_all_layers():
+    r = inspect_glb(str(C1))
+    assert LAYER_MESHES <= set(r["meshes"]), sorted(LAYER_MESHES - set(r["meshes"]))
+
+
+def test_c1_layer_materials():
+    assert 5 <= inspect_glb(str(C1))["materials"] <= 6
+
+
 def test_face_uv_centers_in_unit_square():
     uv = json.loads((ASSETS / "c1.face_uv.json").read_text(encoding="utf-8"))
     for key in ("eye_l", "eye_r", "brow_l", "brow_r", "mouth"):

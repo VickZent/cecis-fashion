@@ -206,7 +206,214 @@ def build_body(bpy, data_dir, target_tris):
     obj.parent = arm
     mod = obj.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
-    return {"body": obj, "armature": arm, "face_uv": face_landmarks(V, VT, faces_by_group)}
+    eyes = [mean_point(V, group_vertices(faces_by_group, g)) for g in ("helper-l-eye", "helper-r-eye")]
+    eye = to_blender(tuple(sum(e[k] for e in eyes) / 2 for k in range(3)), ground)
+    return {"body": obj, "armature": arm, "eye": eye, "face_uv": face_landmarks(V, VT, faces_by_group)}
+
+
+# ---------------------------------------------------------------- capas (cabello, ropa, zapatos)
+# Cada capa es una malla aparte, con los mismos grupos de vertices (pesos) que el cuerpo, para que el visor
+# muestre u oculte capas por nombre y todas sigan al mismo esqueleto. Colores lisos de arranque: el visor los cambia.
+LAYER_COLORS = {"hair": "#5a3a24", "top": "#d96f8a", "bottom": "#4a5a8c", "shoes": "#3a2a2a"}
+FOOT_BONES = {"LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"}
+TORSO_BONES = {"Hips", "Spine", "Spine1", "Spine2"}
+PREFIX = "mixamorig:"
+
+
+def clamp01(t):
+    return max(0.0, min(1.0, t))
+
+
+def smoothstep(a, b, x):
+    t = clamp01((x - a) / (b - a))
+    return t * t * (3 - 2 * t)
+
+
+ARM_BONES = {"LeftArm", "RightArm", "LeftForeArm", "RightForeArm"}
+
+
+def votes(f, dom, bones):
+    """Cuantos vertices de la cara tienen como hueso dominante uno de `bones` (una cara de borde mezcla huesos)."""
+    return sum(1 for v in f.verts if dom.get(v.index) in bones)
+
+
+def torso_face(f, dom, zlo, zhi, xmax=0.26):
+    """Cara del tronco entre dos alturas: sin brazos (por hueso dominante) ni manos (por distancia al eje)."""
+    c = f.calc_center_median()
+    return zlo <= c.z <= zhi and abs(c.x) <= xmax and votes(f, dom, ARM_BONES) < 2
+
+
+def dominant_bones(body):
+    """Hueso de mayor peso de cada vertice del cuerpo (sin el prefijo mixamorig:)."""
+    names = [g.name.replace(PREFIX, "") for g in body.vertex_groups]
+    dom = {}
+    for v in body.data.vertices:
+        if v.groups:
+            dom[v.index] = names[max(v.groups, key=lambda g: g.weight).group]
+    return dom
+
+
+def slab_ellipse(body, dom, z, bones, tol=0.02):
+    """Centro y semiejes (cx, cy, a, b) de los vertices de esos huesos a la altura z (caja que los envuelve)."""
+    pts = [v.co for v in body.data.vertices if dom.get(v.index) in bones and abs(v.co.z - z) <= tol]
+    if not pts:
+        raise ValueError("sin vertices de %s a z=%.2f" % (sorted(bones), z))
+    xs, ys = [p.x for p in pts], [p.y for p in pts]
+    return ((max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, (max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2)
+
+
+def conform_bm(body, keep, inflate):
+    """bmesh con las caras del cuerpo que cumplen keep(cara), infladas `inflate` m sobre la normal (pesos incluidos)."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bm.verts.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    bm.normal_update()
+    for v in bm.verts:
+        v.co += v.normal * inflate
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f)], context="FACES")
+    for uv in list(bm.loops.layers.uv):
+        bm.loops.layers.uv.remove(uv)
+    return bm
+
+
+def add_shell(bm, body, rings, phi0, phi1, segs, weight_fn):
+    """Agrega a bm una superficie abierta o cerrada que une anillos elipticos (z, cx, cy, a, b) de arriba a abajo.
+
+    phi0..phi1 en radianes (0 = lado +x, pi/2 = atras; adelante es -y). Si cubre 2*pi se cierra. weight_fn(z, x)
+    devuelve {hueso: peso} para cada vertice.
+    """
+    import math
+    dl = bm.verts.layers.deform.verify()
+    closed = abs((phi1 - phi0) - 2 * math.pi) < 1e-6
+    cols = segs if closed else segs + 1
+    grid = []
+    for z, cx, cy, a, b in rings:
+        row = []
+        for j in range(cols):
+            phi = phi0 + (phi1 - phi0) * j / segs
+            v = bm.verts.new((cx + a * math.cos(phi), cy + b * math.sin(phi), z))
+            for bone, w in weight_fn(z, v.co.x).items():
+                v[dl][body.vertex_groups[PREFIX + bone].index] = w
+            row.append(v)
+        grid.append(row)
+    for i in range(len(rings) - 1):
+        for j in range(segs):
+            j2 = (j + 1) % cols
+            bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j2], grid[i][j2]))
+
+
+def bm_to_layer(bpy, bm, body, arm, name, material):
+    """Convierte bm en un objeto hijo de la armadura, con los grupos de vertices del cuerpo y su material."""
+    import bmesh
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+    mesh.materials.append(material)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    for g in body.vertex_groups:
+        obj.vertex_groups.new(name=g.name)
+    obj.parent = arm
+    mod = obj.modifiers.new("Armature", "ARMATURE")
+    mod.object = arm
+    return obj
+
+
+def build_layers(bpy, ctx):
+    """Cabello largo y corto, dos blusas, falda y zapatos sobre el esqueleto del cuerpo (ver LAYER_COLORS)."""
+    import math
+    body, arm, eye = ctx["body"], ctx["armature"], ctx["eye"]
+    dom = dominant_bones(body)
+    bone = lambda n: arm.data.bones[PREFIX + n]
+    mats = {k: make_material(bpy, k, c, 0.7) for k, c in LAYER_COLORS.items()}
+    cen = lambda f: f.calc_center_median()
+    eye_z = eye[2]
+    neck_z = bone("Neck").head_local.z
+    out = {}
+
+    # --- zapatos: la zona del pie del cuerpo, inflada
+    bm = conform_bm(body, lambda f: all(dom.get(v.index) in FOOT_BONES for v in f.verts) and cen(f).z < 0.10, 0.006)
+    out["shoes"] = bm_to_layer(bpy, bm, body, arm, "shoes", mats["shoes"])
+
+    # --- blusa de tirantes: el torso entre la cintura y la axila, mas dos tirantes sobre los hombros
+    def tirantes(f):
+        c = cen(f)
+        if torso_face(f, dom, 1.04, 1.28):
+            return True
+        return 1.28 < c.z <= 1.425 and 0.045 <= abs(c.x) <= 0.085 and votes(f, dom, ARM_BONES) < 2
+    out["top_tirantes"] = bm_to_layer(bpy, conform_bm(body, tirantes, 0.006), body, arm, "top_tirantes", mats["top"])
+
+    # --- blusa de cuello: torso hasta el cuello y mangas cortas (40% del brazo)
+    arms = {1: bone("LeftArm"), -1: bone("RightArm")}
+
+    def sleeve(f):
+        c = cen(f)
+        side = 1 if c.x >= 0 else -1
+        b = arms[side]
+        if votes(f, dom, {b.name.replace(PREFIX, "")}) < 2:
+            return False
+        axis = b.tail_local - b.head_local
+        return (c - b.head_local).dot(axis) / axis.length_squared <= 0.40
+
+    def cuello(f):
+        return torso_face(f, dom, 0.98, 1.435) or sleeve(f)
+    out["top_cuello"] = bm_to_layer(bpy, conform_bm(body, cuello, 0.009), body, arm, "top_cuello", mats["top"])
+
+    # --- falda: un cono abierto entre la cintura y arriba de la rodilla; mueve con la cadera y un poco con las piernas
+    def falda_w(z, x):
+        k = 0.55 * clamp01((1.0 - z) / 0.40)
+        left = smoothstep(-0.06, 0.06, x)
+        if z >= 1.0:
+            return {"Hips": 0.7, "Spine": 0.3}
+        return {"Hips": 1 - k, "LeftUpLeg": k * left, "RightUpLeg": k * (1 - left)}
+    hips = {"Hips", "Spine", "LeftUpLeg", "RightUpLeg"}
+    cx0, cy0, a0, b0 = slab_ellipse(body, dom, 1.05, hips, 0.03)
+    cx1, cy1, a1, b1 = slab_ellipse(body, dom, 0.93, hips, 0.06)   # la cadera mas ancha; margen para que no asome la piel
+    rings = [(1.05, cx0, cy0, a0 + 0.015, b0 + 0.02), (0.95, cx1, cy1, a1 + 0.03, b1 + 0.035),
+             (0.80, cx1, cy1, a1 * 1.12 + 0.03, b1 * 1.18 + 0.035), (0.60, cx1, cy1, a1 * 1.30 + 0.03, b1 * 1.40 + 0.035)]
+    bm = conform_bm(body, lambda f: False, 0.0)
+    add_shell(bm, body, rings, 0.0, 2 * math.pi, 28, falda_w)
+    out["bottom_falda"] = bm_to_layer(bpy, bm, body, arm, "bottom_falda", mats["bottom"])
+
+    # --- cabello: casquete que sigue la cabeza + cortina atras y a los lados (larga hasta media espalda, corta hasta la barbilla)
+    head_front = slab_ellipse(body, dom, eye_z + 0.02, {"Head"})
+    hcx, hcy, ha, hb = head_front
+
+    def cap(f):
+        c = cen(f)
+        if {dom.get(v.index) for v in f.verts} != {"Head"}:
+            return False
+        front = eye_z + 0.055
+        back = eye_z - 0.03
+        t = clamp01((c.y - (hcy - 0.03)) / 0.10)
+        return c.z > front + (back - front) * t
+
+    def pelo_w(z, x):
+        t = clamp01((1.47 - z) / 0.17)
+        if z < 1.15:
+            return {"Spine2": 0.6, "Spine1": 0.4}
+        return {"Head": 1 - t, "Spine2": t} if t < 1 else {"Spine2": 1.0}
+
+    def torso_ring(z, extra):
+        cx, cy, a, b = slab_ellipse(body, dom, z, {"Neck", "Spine2", "LeftShoulder", "RightShoulder"}, 0.03)
+        return (z, cx, cy, a + extra, b + extra)
+
+    def head_ring(z, extra):
+        return (z, hcx, hcy, ha + extra, hb + extra)
+
+    chin = eye_z - 0.09
+    larga = [head_ring(eye_z, 0.018), head_ring(chin, 0.028), torso_ring(1.42, 0.03), torso_ring(1.34, 0.03),
+             torso_ring(1.22, 0.035), torso_ring(1.12, 0.04)]
+    corta = [head_ring(eye_z, 0.02), head_ring(eye_z - 0.05, 0.03), head_ring(chin, 0.03)]
+    for name, infl, rings_h in (("hair_long", 0.014, larga), ("hair_short", 0.02, corta)):
+        bm = conform_bm(body, cap, infl)
+        add_shell(bm, body, rings_h, -0.25, math.pi + 0.25, 20, pelo_w)
+        out[name] = bm_to_layer(bpy, bm, body, arm, name, mats["hair"])
+    return out
 
 
 def export_glb(bpy, path):
@@ -233,12 +440,14 @@ def main(argv):
     ap.add_argument("--mpfb-data", default=os.environ.get("MPFB2_DATA", DEFAULT_DATA))
     ap.add_argument("--body-tris", type=int, default=6000, help="triangulos del cuerpo tras la reduccion")
     args = ap.parse_args(argv)
-    if args.until != "body":
-        sys.exit("la etapa '%s' todavia no esta implementada" % args.until)
+    if args.until == "anim":
+        sys.exit("la etapa 'anim' todavia no esta implementada")
 
     import bpy
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ctx = build_body(bpy, args.mpfb_data, args.body_tris)
+    if args.until in ("layers", "anim"):
+        ctx["layers"] = build_layers(bpy, ctx)
     out = os.path.abspath(args.out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     export_glb(bpy, out)
