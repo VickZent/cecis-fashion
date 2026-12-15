@@ -19,8 +19,15 @@ function accThumb(a) {
   const vb = { ear: '40 210 130 130', neck: tall ? '60 380 280 300' : '110 360 180 160', face: '80 150 240 150', head: '50 10 300 230' }[a.slot];
   const u = ART.toURL(ART.portrait(p, { eyes: 'open', tall }).replace(/viewBox="[^"]*"/, `viewBox="${vb}"`)); TH.set(k, u); return u;
 }
-const roomURL = st => ART.toURL(ART.room(st));
+// un SVG dentro de <img> no puede cargar las piezas pintadas: las miniaturas de datos usan siempre el dibujo vectorial
+const roomURL = st => ART.toURL((ART.roomVector || ART.room)(st));
+/* miniatura de una opcion de Decorar: la pieza pintada sola (null si es la opcion 'none') */
+const pieceURL = (cat, id) => id === 'none' ? null : ((ROOMART[cat + '_' + id] || {}).src || null);
 const roomInline = st => ART.room(st).replace('<svg ', '<svg preserveAspectRatio="xMidYMin slice" ');
+// miniatura de Locales: mismo encuadre que tenia con <img> (desde la altura 70 de la escena)
+// vista previa de Decorar: encuadre centrado en los muebles (y 50 a 370), no en el letrero
+const roomPrev = st => ART.room(st).replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ').replace('viewBox="0 0 400 440"', 'viewBox="0 50 400 320"');
+const roomThumb = st => roomInline(st).replace('viewBox="0 0 400 440"', 'viewBox="0 70 400 370"');
 const meURL = () => portraitURL(S.me, { eyes: 'open', bg: 'studio' }, 'me' + JSON.stringify(S.me));
 const navHtml = on => `<nav class="bottomnav">${[['hub', 'home', 'Salón'], ['shop', 'bag', 'Tienda'], ['decor', 'sofa', 'Decorar'], ['locales', 'store', 'Locales'], ['creator', 'user', 'Mi estilo']].map(([id, ic, n]) => `<button data-nav="${id}" class="${on === id ? 'on' : ''}">${IC(ic)}${n}</button>`).join('')}</nav>`;
 function bindNav(el) { $$('[data-nav]', el).forEach(b => b.onclick = () => { SND.tap(); ({ hub: goHub, shop: goShop, decor: goDecor, locales: goLocales, creator: () => goCreator(false) })[b.dataset.nav](); }); }
@@ -88,6 +95,7 @@ function goHub() {
     <div class="famebar">${IC('star')}Fama ${fmt(S.fame)}<div class="bar"><i style="width:${pct * 100}%"></i></div><span>${nx ? `${fmt(f1)} para ${esc(nx.n)}` : 'Fama máxima'}</span></div>
     <div class="room-wrap" id="hb-room">${roomInline(Object.assign({ locale: S.locale }, S.decor))}${clientCard(CUR)}</div>${navHtml('hub')}`);
   bindNav(el);
+  ROOM.preload(Object.assign({ locale: S.locale }, S.decor));   // deja el cuarto en cache del navegador (volver al salon no parpadea)
   $('#hb-me', el).onclick = () => { SND.tap(); goCreator(false); };
   $('#hb-set', el).onclick = openSettings; $('#hb-gift', el).onclick = openGift;
   const bindCard = () => {
@@ -133,11 +141,15 @@ function goShop() {
 let decTab = 'wall', decPrev = null;
 function goDecor() {
   const cat = DATA.DECOR[decTab], st = Object.assign({ locale: S.locale }, S.decor, decPrev ? { [decTab]: decPrev } : {});
+  const painted = ROOM.complete(Object.assign({ locale: S.locale }, S.decor));   // con arte pintado completo, cada miniatura es su pieza; si no, el cuarto vectorial de antes
   const el = showScreen('page decor', `<div class="page-head"><h2>Decorar</h2>${coinPill()}</div>
-    <div class="room-prev">${roomInline(st)}<span class="amb">Ambiente +${ambience()}% propinas</span></div>
+    <div class="room-prev">${roomPrev(st)}<span class="amb">Ambiente +${ambience()}% propinas</span></div>
     <div class="tabs" style="padding-top:10px">${Object.keys(DATA.DECOR).map(k => `<button class="tab ${decTab === k ? 'on' : ''}" data-t="${k}">${DATA.DECOR[k].n}</button>`).join('')}</div>
     <div class="scroll"><div class="cards">${cat.items.map(([id, n, price, a]) => { const own = S.owned.decor[decTab].includes(id), use = S.decor[decTab] === id;
-      return `<div class="card ${use ? 'on' : ''}" data-pv="${id}"><div class="thumb" style="aspect-ratio:400/300"><img src="${roomURL(Object.assign({ locale: S.locale }, S.decor, { [decTab]: id }))}" alt="" style="object-fit:cover;object-position:50% 30%"></div><h4>${esc(n)}</h4><div class="meta">${IC('sparkle')}Ambiente +${a}</div>
+      const thumb = painted ? (id === 'none' ? `<div class="thumb none" style="aspect-ratio:400/300"><span>${esc(n)}</span></div>`
+          : `<div class="thumb ${decTab === 'wall' || decTab === 'floor' ? 'full' : 'piece'}" style="aspect-ratio:400/300"><img src="${pieceURL(decTab, id)}" alt="" decoding="async"></div>`)
+        : `<div class="thumb" style="aspect-ratio:400/300"><img src="${roomURL(Object.assign({ locale: S.locale }, S.decor, { [decTab]: id }))}" alt="" style="object-fit:cover;object-position:50% 30%"></div>`;
+      return `<div class="card ${use ? 'on' : ''}" data-pv="${id}">${thumb}<h4>${esc(n)}</h4><div class="meta">${IC('sparkle')}Ambiente +${a}</div>
         ${use ? '<span class="badge">En uso</span>' : own ? `<button class="btn ghost" data-use="${id}">Usar</button>` : `<button class="btn gold" data-buy="${id}">${COIN(16)}${fmt(price)}</button>`}</div>`; }).join('')}</div></div>${navHtml('decor')}`);
   bindNav(el);
   $$('[data-t]', el).forEach(b => b.onclick = () => { decTab = b.dataset.t; decPrev = null; SND.tap(); goDecor(); });
@@ -155,12 +167,12 @@ function goLocales() {
     if (cur) act = '<span class="badge">Tu salón</span>'; else if (past) act = '<span class="badge" style="background:var(--muted)">Superado</span>';
     else if (nextOne && fameOk) act = `<button class="btn gold" data-mv="${L.id}">Mudarme ${COIN(16)}${fmt(L.price)}</button>`;
     else act = `<span class="chip">${IC('lock')}${nextOne ? `Necesitas ${fmt(L.fame)} de fama` : 'Bloqueado'}</span>`;
-    return `<div class="loc"><div class="lthumb"><img src="${roomURL(Object.assign({}, defaults().decor, { locale: L.id }))}" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 25%"></div><div class="lbody"><h3>${esc(L.n)}</h3><p>${esc(L.d)}</p><p><b>${esc(svc)}</b>, pago x${L.mult}</p><div class="lrow"><span class="chip">${IC('star')}Fama ${fmt(L.fame)}</span>${act}</div></div></div>`;
+    return `<div class="loc"><div class="lthumb">${roomThumb(Object.assign({}, defaults().decor, { locale: L.id }))}</div><div class="lbody"><h3>${esc(L.n)}</h3><p>${esc(L.d)}</p><p><b>${esc(svc)}</b>, pago x${L.mult}</p><div class="lrow"><span class="chip">${IC('star')}Fama ${fmt(L.fame)}</span>${act}</div></div></div>`;
   }).join('')}</div>${navHtml('locales')}`);
   bindNav(el);
   $$('[data-mv]', el).forEach(b => b.onclick = () => {
     const L = DATA.LOCALES[+b.dataset.mv - 1]; if (!spend(L.price)) return;
-    S.locale = L.id; save(); CUR = null; SND.success();
+    S.locale = L.id; save(); CUR = null; SND.success(); ROOM.preload(Object.assign({ locale: S.locale }, S.decor));
     modal(`<h2>¡Bienvenida a ${esc(L.n)}!</h2><p class="muted">${esc(L.d)}</p>${L.svc.length ? `<p><b>Nuevos servicios:</b> ${L.svc.map(s => DATA.SERVICES[s].n).join(', ')}</p>` : ''}<p class="muted">Tus clientas pagarán x${L.mult}.</p><button class="btn primary big" data-close style="width:100%">Ver mi nuevo salón</button>`, (bg) => { bg.addEventListener('click', e => { if (e.target.closest('[data-close]')) goHub(); }); });
   });
 }

@@ -1,0 +1,242 @@
+{
+ "arq1_grieta": {
+  "w": 174,
+  "h": 349,
+  "src": "img/room/arq1_grieta.webp"
+ },
+ "arq1_ladrillo": {
+  "w": 352,
+  "h": 333,
+  "src": "img/room/arq1_ladrillo.webp"
+ },
+ "arq1_ventana": {
+  "w": 317,
+  "h": 345,
+  "src": "img/room/arq1_ventana.webp"
+ },
+ "arq2_lambrin": {
+  "w": 512,
+  "h": 95,
+  "src": "img/room/arq2_lambrin.webp"
+ },
+ "arq2_ventana": {
+  "w": 278,
+  "h": 322,
+  "src": "img/room/arq2_ventana.webp"
+ },
+ "arq3_cuadro": {
+  "w": 244,
+  "h": 298,
+  "src": "img/room/arq3_cuadro.webp"
+ },
+ "arq3_moldura": {
+  "w": 512,
+  "h": 32,
+  "src": "img/room/arq3_moldura.webp"
+ },
+ "arq3_ventanal": {
+  "w": 214,
+  "h": 313,
+  "src": "img/room/arq3_ventanal.webp"
+ },
+ "arq4_columna": {
+  "w": 76,
+  "h": 333,
+  "src": "img/room/arq4_columna.webp"
+ },
+ "arq4_moldura": {
+  "w": 512,
+  "h": 32,
+  "src": "img/room/arq4_moldura.webp"
+ },
+ "arq4_ventanal": {
+  "w": 291,
+  "h": 336,
+  "src": "img/room/arq4_ventanal.webp"
+ },
+ "arq5_ventanal": {
+  "w": 290,
+  "h": 336,
+  "src": "img/room/arq5_ventanal.webp"
+ },
+ "chair_basica": {
+  "w": 226,
+  "h": 313,
+  "src": "img/room/chair_basica.webp"
+ },
+ "chair_tapizada": {
+  "w": 208,
+  "h": 278,
+  "src": "img/room/chair_tapizada.webp"
+ },
+ "chair_terciopelo": {
+  "w": 208,
+  "h": 279,
+  "src": "img/room/chair_terciopelo.webp"
+ },
+ "chair_trono": {
+  "w": 186,
+  "h": 334,
+  "src": "img/room/chair_trono.webp"
+ },
+ "floor_ajedrez": {
+  "w": 800,
+  "h": 450,
+  "src": "img/room/floor_ajedrez.webp"
+ },
+ "floor_cemento": {
+  "w": 800,
+  "h": 450,
+  "src": "img/room/floor_cemento.webp"
+ },
+ "floor_dorado": {
+  "w": 800,
+  "h": 450,
+  "src": "img/room/floor_dorado.webp"
+ },
+ "floor_madera": {
+  "w": 800,
+  "h": 450,
+  "src": "img/room/floor_madera.webp"
+ },
+ "floor_marmol": {
+  "w": 800,
+  "h": 450,
+  "src": "img/room/floor_marmol.webp"
+ },
+ "floor_rosa": {
+  "w": 800,
+  "h": 450,
+  "src": "img/room/floor_rosa.webp"
+ },
+ "lamp_candelabro": {
+  "w": 254,
+  "h": 344,
+  "src": "img/room/lamp_candelabro.webp"
+ },
+ "lamp_foco": {
+  "w": 120,
+  "h": 254,
+  "src": "img/room/lamp_foco.webp"
+ },
+ "lamp_globo": {
+  "w": 156,
+  "h": 340,
+  "src": "img/room/lamp_globo.webp"
+ },
+ "lamp_moderna": {
+  "w": 212,
+  "h": 335,
+  "src": "img/room/lamp_moderna.webp"
+ },
+ "mirror_barroco": {
+  "w": 244,
+  "h": 321,
+  "src": "img/room/mirror_barroco.webp"
+ },
+ "mirror_hollywood": {
+  "w": 221,
+  "h": 280,
+  "src": "img/room/mirror_hollywood.webp"
+ },
+ "mirror_redondo": {
+  "w": 254,
+  "h": 255,
+  "src": "img/room/mirror_redondo.webp"
+ },
+ "mirror_simple": {
+  "w": 205,
+  "h": 315,
+  "src": "img/room/mirror_simple.webp"
+ },
+ "plant_monstera": {
+  "w": 251,
+  "h": 319,
+  "src": "img/room/plant_monstera.webp"
+ },
+ "plant_olivo": {
+  "w": 215,
+  "h": 324,
+  "src": "img/room/plant_olivo.webp"
+ },
+ "plant_orquidea": {
+  "w": 226,
+  "h": 326,
+  "src": "img/room/plant_orquidea.webp"
+ },
+ "plant_suculenta": {
+  "w": 161,
+  "h": 229,
+  "src": "img/room/plant_suculenta.webp"
+ },
+ "rug_pelo": {
+  "w": 338,
+  "h": 151,
+  "src": "img/room/rug_pelo.webp"
+ },
+ "rug_persa": {
+  "w": 380,
+  "h": 132,
+  "src": "img/room/rug_persa.webp"
+ },
+ "rug_redonda": {
+  "w": 333,
+  "h": 142,
+  "src": "img/room/rug_redonda.webp"
+ },
+ "sofa_banca": {
+  "w": 324,
+  "h": 191,
+  "src": "img/room/sofa_banca.webp"
+ },
+ "sofa_chaise": {
+  "w": 360,
+  "h": 198,
+  "src": "img/room/sofa_chaise.webp"
+ },
+ "sofa_chester": {
+  "w": 366,
+  "h": 181,
+  "src": "img/room/sofa_chester.webp"
+ },
+ "sofa_sofa": {
+  "w": 344,
+  "h": 194,
+  "src": "img/room/sofa_sofa.webp"
+ },
+ "wall_damasco": {
+  "w": 800,
+  "h": 533,
+  "src": "img/room/wall_damasco.webp"
+ },
+ "wall_deco": {
+  "w": 800,
+  "h": 533,
+  "src": "img/room/wall_deco.webp"
+ },
+ "wall_floral": {
+  "w": 800,
+  "h": 533,
+  "src": "img/room/wall_floral.webp"
+ },
+ "wall_lila": {
+  "w": 800,
+  "h": 533,
+  "src": "img/room/wall_lila.webp"
+ },
+ "wall_liso": {
+  "w": 800,
+  "h": 533,
+  "src": "img/room/wall_liso.webp"
+ },
+ "wall_marmol": {
+  "w": 800,
+  "h": 533,
+  "src": "img/room/wall_marmol.webp"
+ },
+ "wall_rayas": {
+  "w": 800,
+  "h": 533,
+  "src": "img/room/wall_rayas.webp"
+ }
+}
