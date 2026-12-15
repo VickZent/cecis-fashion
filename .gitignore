@@ -5,3 +5,8 @@ android/
 *.keystore
 *.apk
 .DS_Store
+
+# Visor 3D de prueba (fase 0): paquete generado y cache de herramientas
+tools/salon3d/dist/
+__pycache__/
+.pytest_cache/
