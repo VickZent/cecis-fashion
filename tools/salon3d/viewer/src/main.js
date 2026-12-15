@@ -6,13 +6,14 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { personToLayers } from "./person_layers.js";
-import { paintFace, paintFaceRoughness, faceFrame } from "./face_paint.js";
+import { paintFace, paintFaceRoughness, paintFaceHeight, faceFrame } from "./face_paint.js";
 import { paintHair } from "./hair_paint.js";
 
 const $ = (s) => document.querySelector(s);
 const MSG_ASSET = "No se pudo cargar a la clienta";
 const MSG_WEBGL = "No se pudo iniciar el 3D en este navegador.";
 const FACE_SIZE = 1024;
+const BUMP_SCALE = 2;                          // fuerza del relieve de la cara (se ajusta a ojo en el tablero)
 const HAIR_SIZE = 512;
 const FOV = 35;
 const CHAIR_Z = -0.55;
@@ -198,6 +199,14 @@ async function main() {
   roughTex.flipY = false;
   mats.face.roughnessMap = roughTex;
   mats.face.roughness = 1;
+  // Relieve pintado (labios, parpados, nariz, cejas) como bumpMap: sin triangulos ni tangentes; una sola muestra mas por pixel de cara.
+  const heightCanvas = document.createElement("canvas");
+  heightCanvas.width = heightCanvas.height = FACE_SIZE;
+  const heightCtx = heightCanvas.getContext("2d", { willReadFrequently: true });
+  const heightTex = new THREE.CanvasTexture(heightCanvas);
+  heightTex.flipY = false;
+  mats.face.bumpMap = heightTex;
+  mats.face.bumpScale = BUMP_SCALE;
   mats.face.needsUpdate = true;
 
   // El cabello lleva su textura de mechones (el color de la persona va pintado, no como color del material).
@@ -233,6 +242,8 @@ async function main() {
     faceTex.needsUpdate = true;
     paintFaceRoughness(roughCtx, FACE_SIZE, faceUv);
     roughTex.needsUpdate = true;
+    paintFaceHeight(heightCtx, FACE_SIZE, faceUv);
+    heightTex.needsUpdate = true;
   }
   applyPerson();
 
@@ -464,6 +475,11 @@ async function main() {
   api.faceRough = (name, dx = 0, dy = 0) => {
     const [a, b, c, d, e, f] = faceFrame(faceUv, FACE_SIZE, faceUv[name]);
     const px = roughCtx.getImageData(Math.round(a * dx + c * dy + e), Math.round(b * dx + d * dy + f), 1, 1).data;
+    return [px[0], px[1], px[2]];
+  };
+  api.faceHeight = (name, dx = 0, dy = 0) => {
+    const [a, b, c, d, e, f] = faceFrame(faceUv, FACE_SIZE, faceUv[name]);
+    const px = heightCtx.getImageData(Math.round(a * dx + c * dy + e), Math.round(b * dx + d * dy + f), 1, 1).data;
     return [px[0], px[1], px[2]];
   };
   api.facePixel = (name, dx = 0, dy = 0) => {

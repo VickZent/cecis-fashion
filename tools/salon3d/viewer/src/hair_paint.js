@@ -65,16 +65,35 @@ export function paintHair(ctx, size, colour) {
     ctx.fillStyle = g;
     ctx.fillRect(l * lockW, 0, lockW, size);
   }
-  // Hebras finas y suaves, de la raiz hacia la punta, con poco contraste.
+  // Separacion entre mechones: una rendija oscura en el borde de cada uno que nace a 15 % del largo (la raiz sigue unida), lo que
+  // da capas y profundidad; y mechas claras (reflejos de peluqueria) hacia las puntas en algunos mechones.
+  for (let l = 0; l < LOCKS; l++) {
+    const gap = ctx.createLinearGradient(0, size * 0.1, 0, size * 0.5);
+    gap.addColorStop(0, rgba(shade(colour, -0.6), 0));
+    gap.addColorStop(1, rgba(shade(colour, -0.6), 0.3));
+    ctx.fillStyle = gap;
+    ctx.fillRect(l * lockW - w * 0.5, size * 0.1, w, size);
+  }
+  for (let l = 0; l < LOCKS; l++) {
+    if (rnd() < 0.45) continue;
+    const x0 = l * lockW + lockW * (0.2 + 0.3 * rnd()), bw = lockW * (0.18 + 0.2 * rnd());
+    const streak = ctx.createLinearGradient(0, size * 0.3, 0, size);
+    streak.addColorStop(0, rgba(shade(colour, 0.42), 0));
+    streak.addColorStop(0.45, rgba(shade(colour, 0.42), 0.34));
+    streak.addColorStop(1, rgba(shade(colour, 0.42), 0.18));
+    ctx.fillStyle = streak;
+    ctx.fillRect(x0, size * 0.3, bw, size * 0.7);
+  }
+  // Hebras finas, de la raiz hacia la punta: muchas y delgadas (como la melena de las referencias), con contraste medio.
   ctx.lineCap = "round";
-  for (let i = 0; i < size / 3; i++) {
-    const x = rnd() * size, y0 = rnd() * size * 0.4, len = size * (0.3 + 0.5 * rnd());
+  for (let i = 0; i < size * 1.4; i++) {
+    const x = rnd() * size, y0 = rnd() * size * 0.5, len = size * (0.25 + 0.55 * rnd());
     const sway = (rnd() - 0.5) * w * 5;
     ctx.beginPath();
     ctx.moveTo(x, y0);
     ctx.quadraticCurveTo(x + sway, y0 + len * 0.5, x + sway * 0.4, y0 + len);
-    ctx.lineWidth = w * (0.3 + 0.5 * rnd());
-    ctx.strokeStyle = rgba(shade(colour, rnd() < 0.5 ? 0.28 : -0.28), 0.1 + 0.1 * rnd());
+    ctx.lineWidth = w * (0.15 + 0.3 * rnd());
+    ctx.strokeStyle = rgba(shade(colour, rnd() < 0.5 ? 0.34 : -0.34), 0.12 + 0.16 * rnd());
     ctx.stroke();
   }
   // Reflejo en anillo cerca de la coronilla (el "halo" brillante del cabello liso) y otro mas suave en el largo.

@@ -19,15 +19,16 @@ RACES = ("african", "asian", "caucasian")
 # Rasgos "de juego" (cara joven y redondeada, ojos grandes, nariz chica y respingada, labios llenos), por encima de los macros.
 # Cada uno es un archivo de `targets/` con su peso (0 a 1); los pares l-/r- se listan los dos.
 STYLE_TARGETS = {
-    "head/head-age-decr": 0.4, "head/head-round": 0.15, "head/head-scale-vert-decr": 0.3,
+    "head/head-age-decr": 0.4, "head/head-round": 0.15, "head/head-scale-vert-decr": 0.3, "head/head-scale-horiz-decr": 0.3,
     "forehead/forehead-scale-vert-decr": 0.6,
     "chin/chin-height-decr": 0.35, "chin/chin-width-decr": 0.4, "chin/chin-prominent-decr": 0.3,
-    "cheek/l-cheek-volume-incr": 0.12, "cheek/r-cheek-volume-incr": 0.12,
+    "cheek/l-cheek-volume-decr": 0.1, "cheek/r-cheek-volume-decr": 0.1,
     "nose/nose-scale-vert-decr": 0.5, "nose/nose-scale-horiz-decr": 0.4, "nose/nose-point-up": 0.4,
     "nose/nose-scale-depth-decr": 0.3,
     "eyes/l-eye-scale-incr": 0.9, "eyes/r-eye-scale-incr": 0.9,
     "eyes/l-eye-height1-incr": 0.3, "eyes/r-eye-height1-incr": 0.3,
     "mouth/mouth-scale-horiz-decr": 0.25, "mouth/mouth-lowerlip-volume-incr": 0.4, "mouth/mouth-upperlip-volume-incr": 0.3,
+    "mouth/mouth-cupidsbow-incr": 0.3, "mouth/mouth-lowerlip-height-incr": 0.3,
     "neck/neck-scale-horiz-decr": 0.2,
 }
 

@@ -349,3 +349,54 @@ def test_hair_has_a_highlight_ring(chrome):
         root, band, body = lum
         assert band >= 1.15 * root and band >= 1.15 * body, lum
         assert errors == []
+
+
+def _lum(px):
+    return 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2]
+
+
+def test_face_has_relief(chrome):
+    # Mapa de relieve pintado (gris 128 = plano, claro = sobresale, oscuro = hundido; lo lee three.js como bumpMap): los labios
+    # sobresalen, las fosas nasales y el pliegue del parpado se hunden, la ceja sube un poco y la mejilla queda casi plana.
+    with open_viewer(chrome) as (page, errors):
+        h = lambda name, dx, dy: page.evaluate("window.__salon3d.faceHeight('%s', %s, %s)" % (name, dx, dy))[1]
+        lip_low, lip_up, cheek = h("mouth", 0, -0.05), h("mouth", 0.12, 0.06), h("eye_l", 0.0, -0.45)
+        nostrils = [h("nose", s * 0.085, -0.095) for s in (-1, 1)]
+        crease, brow = h("eye_l", 0.05, 0.27), h("brow_l", 0.06, 0.04)
+        assert lip_low >= 165 and lip_up >= 150, (lip_low, lip_up)
+        assert max(nostrils) <= 90 and crease <= 112, (nostrils, crease)
+        assert brow >= 140 and abs(cheek - 128) <= 10, (brow, cheek)
+        assert errors == []
+
+
+def test_face_has_contour_shading(chrome):
+    # Sombreado de contorno pintado (como las referencias): el lado de la nariz es mas oscuro que el puente, y el borde de la
+    # mandibula mas oscuro que el menton.
+    with open_viewer(chrome) as (page, errors):
+        px = lambda name, dx, dy: _lum(page.evaluate("window.__salon3d.facePixel('%s', %s, %s)" % (name, dx, dy)))
+        bridge, side = px("nose", 0, 0.45), min(px("nose", 0.17, 0.05), px("nose", -0.17, 0.05))
+        chin, jaw = px("mouth", 0, -0.45), min(px("mouth", 0.9, -0.5), px("mouth", -0.9, -0.5))
+        assert side <= bridge - 10, (side, bridge)
+        assert jaw <= chin - 8, (jaw, chin)
+        assert errors == []
+
+
+def test_lips_have_a_gloss_spot(chrome):
+    # Un punto de brillo claro y nitido en el labio inferior (casi blanco), muy por encima del color del labio.
+    with open_viewer(chrome) as (page, errors):
+        px = lambda name, dx, dy: _lum(page.evaluate("window.__salon3d.facePixel('%s', %s, %s)" % (name, dx, dy)))
+        spot, lip = px("mouth", 0.07, -0.06), px("mouth", 0.2, -0.04)
+        assert spot >= 225 and spot >= lip + 50, (spot, lip)
+        assert errors == []
+
+
+def test_neck_has_a_choker(chrome):
+    # Gargantilla (como la de la referencia): una banda angosta alrededor del cuello, con el material de los zapatos. De frente,
+    # a 20 % del cuello hacia la cabeza el primer objeto es la banda; a 70 % sigue siendo piel.
+    with open_viewer(chrome) as (page, errors):
+        page.evaluate("window.__salon3d.seek('idle', 0)")
+        n, h = page.evaluate("[window.__salon3d.bonePos('Neck'), window.__salon3d.bonePos('Head')]")
+        rays = [[[n[0], n[1] + f * (h[1] - n[1]), 0.8], [0, 0, -1]] for f in (0.2, 0.7)]
+        hits = page.evaluate("window.__salon3d.castMany(%s)" % json.dumps(rays))
+        assert [x and x["mat"] for x in hits] == ["shoes", "skin"], hits
+        assert errors == []

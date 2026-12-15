@@ -400,6 +400,18 @@ def build_layers(bpy, ctx):
         for v in foot.verts:
             v.co += v.normal * 0.008
         shoes = merge_bm(shoes, foot)
+    # --- gargantilla: una banda angosta (1.4 cm) alrededor del cuello, a 20 % del cuello hacia la cabeza, como la de la referencia.
+    # Va en la misma malla y material que los zapatos (oscuro): sin una llamada de dibujo mas por clienta.
+    head_joint_z = bone("Head").head_local.z
+    CHOKER_Z, CHOKER_HALF, CHOKER_OUT = neck_z + 0.2 * (head_joint_z - neck_z), 0.007, 0.009
+    ring = [v.co for v in body.data.vertices if abs(v.co.z - CHOKER_Z) <= 0.01 and abs(v.co.x) <= 0.085]    # el corte del cuello (sin hombros)
+    ncx, ncy = (max(p.x for p in ring) + min(p.x for p in ring)) / 2, (max(p.y for p in ring) + min(p.y for p in ring)) / 2
+    na, nb = (max(p.x for p in ring) - min(p.x for p in ring)) / 2, (max(p.y for p in ring) - min(p.y for p in ring)) / 2
+    choker = bmesh.new()
+    add_shell(choker, body, [(CHOKER_Z + CHOKER_HALF, ncx, ncy, na + CHOKER_OUT, nb + CHOKER_OUT),
+                             (CHOKER_Z - CHOKER_HALF, ncx, ncy, na + CHOKER_OUT, nb + CHOKER_OUT)],
+              0.0, 2 * math.pi, 24, lambda z, x, y: {"Neck": 1.0})
+    shoes = merge_bm(shoes, choker)
     out["shoes"] = bm_to_layer(bpy, shoes, body, arm, "shoes", mats["shoes"])
 
     # --- blusa de tirantes: el torso entre la cintura y la axila, mas dos tirantes sobre los hombros. Se seleccionan
