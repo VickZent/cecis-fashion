@@ -14,7 +14,14 @@ function showScreen(cls, html) {
   const a = $('#app'); $$('.screen,.modal-bg,.toast', a).forEach(e => e.remove());
   const d = document.createElement('div'); d.className = 'screen ' + cls; d.innerHTML = html; a.appendChild(d); return d;
 }
-function refreshCoins() { $$('[data-coins]').forEach(e => e.textContent = fmt(S.coins)); }
+function refreshCoins() {
+  const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), to = S.coins;
+  $$('[data-coins]').forEach(e => {
+    const ver = e._cv = (e._cv || 0) + 1, from = parseInt(e.textContent.replace(/\D/g, ''), 10);
+    if (reduce || !isFinite(from) || from === to) { e.textContent = fmt(to); return; }
+    tween(600, t => { if (e._cv === ver) e.textContent = fmt(from + (to - from) * t); }, () => { if (e._cv === ver) e.textContent = fmt(to); });
+  });
+}
 const coinPill = () => `<span class="pill">${COIN(22)}<b data-coins>${fmt(S.coins)}</b></span>`;
 function needPick() {
   const n = performance.now(); if (n - lastNeed < 1800) return; lastNeed = n; toast('Primero elige una opción abajo'); SND.error();
@@ -86,7 +93,7 @@ function fitStage() {
 }
 function renderReq() {
   if (!SV) return; const c = SV.c;
-  $('#sv-r').innerHTML = `<span class="chip who">${IC('user')}${esc(c.name)}${c.star ? ' · Estrella' : c.vip ? ' · VIP' : ''}</span>` +
+  $('#sv-r').innerHTML = `<span class="chip who">${IC('user')}${esc(c.name)}${c.star ? ' (Estrella)' : c.vip ? ' (VIP)' : ''}</span>` +
     c.prefs.map(pr => `<span class="chip ${prefMet(pr, SV.p) ? 'ok' : ''}">${prefMet(pr, SV.p) ? IC('check') : pr.sw ? `<i class="sw" style="background:${pr.sw}"></i>` : IC('heart')}${esc(pr.label)}</span>`).join('');
 }
 function hint(t) { const h = $('#sv-h'); if (!h) return; h.textContent = t; h.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => { h.style.opacity = 0; }, 4500); }
@@ -109,8 +116,8 @@ function nextStep(first) {
   $('#sv-p').style.display = st.move || st.hold || st.down ? '' : 'none'; prog(0);
   st.setup && st.setup(); hint(st.hint);
   const same = SV.steps.filter(x => x.svc === st.svc);
-  $('#sv-s').textContent = `${DATA.SERVICES[st.svc].n} · paso ${same.indexOf(st) + 1} de ${same.length}`; $('#sv-t').textContent = st.t;
-  $('#sv-d').innerHTML = SV.steps.map((x, i) => `<i class="${i < SV.i ? 'done' : i === SV.i ? 'cur' : ''}"></i>`).join('');
+  $('#sv-s').textContent = `${DATA.SERVICES[st.svc].n}, paso ${same.indexOf(st) + 1} de ${same.length}`; $('#sv-t').textContent = st.t;
+  $('#sv-d').innerHTML = SV.steps.map((x, i) => `<i class="${i < SV.i ? 'done' : i === SV.i ? 'cur' : ''}${i && x.svc !== SV.steps[i - 1].svc ? ' gap' : ''}"></i>`).join('');
   redrawTray(); updateNext();
 }
 function quitService() {

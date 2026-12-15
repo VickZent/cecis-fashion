@@ -155,7 +155,7 @@ function goLocales() {
     if (cur) act = '<span class="badge">Tu salón</span>'; else if (past) act = '<span class="badge" style="background:var(--muted)">Superado</span>';
     else if (nextOne && fameOk) act = `<button class="btn gold" data-mv="${L.id}">Mudarme ${COIN(16)}${fmt(L.price)}</button>`;
     else act = `<span class="chip">${IC('lock')}${nextOne ? `Necesitas ${fmt(L.fame)} de fama` : 'Bloqueado'}</span>`;
-    return `<div class="loc"><div class="lthumb"><img src="${roomURL(Object.assign({}, defaults().decor, { locale: L.id }))}" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 25%"></div><div class="lbody"><h3>${esc(L.n)}</h3><p>${esc(L.d)}</p><p><b>${esc(svc)}</b> · Pago x${L.mult}</p><div class="lrow"><span class="chip">${IC('star')}Fama ${fmt(L.fame)}</span>${act}</div></div></div>`;
+    return `<div class="loc"><div class="lthumb"><img src="${roomURL(Object.assign({}, defaults().decor, { locale: L.id }))}" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 25%"></div><div class="lbody"><h3>${esc(L.n)}</h3><p>${esc(L.d)}</p><p><b>${esc(svc)}</b>, pago x${L.mult}</p><div class="lrow"><span class="chip">${IC('star')}Fama ${fmt(L.fame)}</span>${act}</div></div></div>`;
   }).join('')}</div>${navHtml('locales')}`);
   bindNav(el);
   $$('[data-mv]', el).forEach(b => b.onclick = () => {
@@ -173,7 +173,7 @@ function openSettings() {
     ${showInstall() ? '<div class="row"><span>Instalar en tu celular<br><small class="muted">Juega como app, sin navegador</small></span><button class="btn ghost" id="st-inst">Instalar</button></div>' : ''}
     <div class="row"><span>Código de regalo<br><small class="muted">Canjea códigos por dafcoins</small></span><button class="btn ghost" id="st-code">Canjear</button></div>
     <div class="row"><span>Modo revisión<br><small class="muted">Desbloquea todo para probar el juego</small></span><button class="switch ${S.review ? 'on' : ''}" id="st-rev" aria-label="Modo revisión"></button></div>
-    <div class="row"><span>Clientas atendidas<br><small class="muted">${fmt(S.served)} · ${fmt(S.stars5)} con 5 estrellas · ${fmt(S.earned)} dafcoins ganados</small></span></div>
+    <div class="row"><span>Clientas atendidas<br><small class="muted">${fmt(S.served)} atendidas, ${fmt(S.stars5)} con 5 estrellas, ${fmt(S.earned)} dafcoins ganados</small></span></div>
     <div class="row" style="border:0"><span>Reiniciar partida</span><button class="btn ghost" id="st-reset">Reiniciar</button></div>
     <button class="btn primary" data-close style="width:100%;margin-top:8px">Listo</button>`, (bg, close) => {
     $('#st-snd', bg).onclick = e => { S.sound = !S.sound; save(); e.currentTarget.classList.toggle('on', S.sound); SND.unlock(); SND.tap(); };
