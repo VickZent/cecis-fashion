@@ -871,6 +871,129 @@ def _():
         assert not errors, errors
 
 
+@test('smoke_full_flow')
+def _():
+    """Criterio de cierre del diseno: recorre todos los servicios, cambia una opcion de cada
+    categoria de Decorar, se muda de local y mejora un kit, con clics reales, comprobando que las
+    monedas (estado y encabezado) y el ambiente (porcentaje y capas del cuarto) se actualizan."""
+    bad = []
+
+    def coins_consistent(page, tag):
+        page.wait_for_timeout(900)   # el contador del encabezado sube contando (600 ms)
+        r = page.evaluate("() => ({ want: fmt(S.coins), shown: [...document.querySelectorAll('[data-coins]')].map(e => e.textContent.trim()) })")
+        if not r['shown'] or any(s != r['want'] for s in r['shown']):
+            bad.append(f'{tag}: monedas del encabezado {r["shown"]} != estado {r["want"]}')
+
+    def room_hrefs(page):
+        return page.evaluate("() => [...document.querySelectorAll('#hb-room image')].map(i => i.getAttribute('href') || i.getAttribute('xlink:href'))")
+
+    def ambient(page):
+        return page.evaluate("() => ({ halo: document.querySelectorAll('#hb-room .amb-light.bulb').length, beam: document.querySelectorAll('#hb-room .amb-light.beam').length })")
+
+    with browser(390, 844) as (page, errors):
+        page.evaluate('S.coins = 5000000; save(); goHub()')
+        page.wait_for_timeout(600)
+
+        # 1. cada servicio: todos sus pasos con el boton de abajo, hasta la pantalla de resultado
+        for sid in page.evaluate('DATA.ORDER'):
+            before = page.evaluate('({ coins: S.coins, served: S.served })')
+            # un cliente real que ya trae los datos del servicio (p. ej. la cera): show() usa un cliente cualquiera
+            page.evaluate("""(sid) => { goHub(); let c = makeClient(), t = 0; while (!c.svcs.includes(sid) && t++ < 300) c = makeClient();
+                if (!c.svcs.includes(sid)) throw new Error('sin cliente con ' + sid); c.svcs = [sid]; startService(c) }""", sid)
+            page.wait_for_timeout(1200)
+            n = page.evaluate('SV.steps.length')
+            if n < 1 or 'paso 1 de' not in page.inner_text('#sv-s'):
+                bad.append(f'{sid}: no abre en el paso 1 ({n} pasos)'); continue
+            for i in range(n):
+                page.click('#sv-next')
+                page.wait_for_timeout(250)
+            try:
+                page.wait_for_selector('#rv-next', timeout=4000)
+            except Exception:
+                bad.append(f'{sid}: no llega a la pantalla de resultado tras {n} pasos'); continue
+            after = page.evaluate('({ coins: S.coins, served: S.served })')
+            if after['served'] != before['served'] + 1 or after['coins'] < before['coins']:
+                bad.append(f'{sid}: servicio no registrado {before} -> {after}')
+            page.click('#rv-next')
+            page.wait_for_selector('.hub', timeout=3000)
+            coins_consistent(page, f'tras servicio {sid}')
+
+        # 2. Decorar: comprar la opcion de mas ambiente de cada categoria
+        page.click('[data-nav=decor]')
+        for cat in page.evaluate('Object.keys(DATA.DECOR)'):
+            page.click(f'[data-t={cat}]')
+            page.wait_for_timeout(250)
+            it = page.evaluate(f"(() => {{ const items = DATA.DECOR['{cat}'].items.filter(i => i[0] !== S.decor['{cat}'] && i[0] !== 'none'); items.sort((a, b) => b[3] - a[3]); return items[0] }})()")
+            if not it:
+                bad.append(f'{cat}: no hay opcion distinta para comprar'); continue
+            pre = page.evaluate('({ coins: S.coins, amb: ambience() })')
+            if page.locator(f'[data-buy="{it[0]}"]').count():
+                page.click(f'[data-buy="{it[0]}"]')
+                expect_coins = pre['coins'] - it[2]
+            else:
+                page.click(f'[data-use="{it[0]}"]')
+                expect_coins = pre['coins']
+            page.wait_for_timeout(300)
+            post = page.evaluate(f"({{ coins: S.coins, amb: ambience(), use: S.decor['{cat}'], label: document.querySelector('.room-prev .amb').textContent }})")
+            if post['use'] != it[0]:
+                bad.append(f'{cat}: la opcion {it[0]} no quedo en uso ({post["use"]})')
+            if post['coins'] != expect_coins:
+                bad.append(f'{cat}/{it[0]}: monedas {post["coins"]} != esperadas {expect_coins}')
+            if post['amb'] < pre['amb'] or f'+{post["amb"]}%' not in post['label']:
+                bad.append(f'{cat}/{it[0]}: ambiente {pre["amb"]} -> {post["amb"]}, etiqueta "{post["label"]}"')
+        coins_consistent(page, 'tras Decorar')
+        page.click('[data-nav=hub]')
+        page.wait_for_selector('.hub', timeout=3000)
+        hrefs = ' '.join(h or '' for h in room_hrefs(page))
+        for cat in page.evaluate('Object.keys(DATA.DECOR)'):
+            use = page.evaluate(f"S.decor['{cat}']")
+            if use != 'none' and f'img/room/{cat}_{use}.webp' not in hrefs:
+                bad.append(f'cuarto del salon no dibuja {cat}_{use}')
+        if ambient(page) != {'halo': 1, 'beam': 1}:
+            bad.append(f'luz ambiental tras Decorar: {ambient(page)}')
+
+        # 3. mudarse de local (cada paso cuesta monedas y cambia la arquitectura del cuarto)
+        page.click('[data-nav=locales]')
+        for loc in range(2, 6):
+            pre = page.evaluate('({ coins: S.coins, amb: ambience() })')
+            price = page.evaluate(f'DATA.LOCALES[{loc - 1}].price')
+            hrefs_before = set(room_hrefs(page)) if page.locator('#hb-room').count() else None
+            page.click(f'[data-mv="{loc}"]')
+            page.wait_for_selector('.modal-bg [data-close]', timeout=3000)
+            if page.evaluate('S.locale') != loc or page.evaluate('S.coins') != pre['coins'] - price:
+                bad.append(f'local {loc}: estado {page.evaluate("({ l: S.locale, c: S.coins })")}, esperado monedas {pre["coins"] - price}')
+            coins_consistent(page, f'pantalla Locales tras pagar el local {loc}')   # con el aviso abierto el encabezado de atras ya debe mostrar las monedas nuevas
+            page.click('.modal-bg [data-close]')
+            page.wait_for_selector('.hub', timeout=3000)
+            coins_consistent(page, f'tras mudarse al local {loc}')
+            now = set(room_hrefs(page))
+            if hrefs_before is not None and now == hrefs_before:
+                bad.append(f'local {loc}: el cuarto no cambio de capas')
+            if len(now) < 5 or ambient(page) != {'halo': 1, 'beam': 1}:
+                bad.append(f'local {loc}: {len(now)} capas, luz ambiental {ambient(page)}')
+            if page.evaluate('ambience()') < pre['amb']:
+                bad.append(f'local {loc}: el ambiente bajo de {pre["amb"]} a {page.evaluate("ambience()")}')
+            if loc < 5:
+                page.click('[data-nav=locales]')
+
+        # 4. un kit de herramientas
+        page.click('[data-nav=shop]')
+        page.wait_for_selector('[data-kit]', timeout=3000)
+        k = page.get_attribute('[data-kit]', 'data-kit')
+        pre = page.evaluate(f"({{ coins: S.coins, tier: S.kits['{k}'] || 1, price: DATA.KITS['{k}'].price[S.kits['{k}'] || 1] }})")
+        page.click(f'[data-kit="{k}"]')
+        page.wait_for_timeout(300)
+        post = page.evaluate(f"({{ coins: S.coins, tier: S.kits['{k}'] }})")
+        if post['tier'] != pre['tier'] + 1 or post['coins'] != pre['coins'] - pre['price']:
+            bad.append(f'kit {k}: {pre} -> {post}')
+        if f'Nivel {pre["tier"] + 1}' not in page.inner_text('.kit'):
+            bad.append(f'kit {k}: la tienda no muestra el nivel nuevo')
+        coins_consistent(page, 'tras comprar el kit')
+        if errors:
+            bad.append(f'errores JS: {errors[:2]}')
+    assert not bad, bad[:6]
+
+
 def main(argv):
     names = argv or list(TESTS)
     unknown = [n for n in names if n not in TESTS]
