@@ -134,18 +134,17 @@ Metas de rendimiento (mi propuesta, por confirmar en la fase 0): como el celular
 Ruta de arte elegida por Vick: **ruta B**. Solo se leen los DATOS de MPFB2 (licencia CC0: malla base, huesos y pesos de Mixamo) y todo el código es propio; no se ejecuta ni se copia código de MPFB2 (GPL-3). Blender corre sin interfaz como módulo de Python (`bpy` 5.0.1), así que el modelado se programa y se repite. Las animaciones `idle`, `walk` y `sit` son claves propias hechas en Blender, no vienen de Mixamo: no arrastran licencia y se pueden cambiar por clips de Mixamo después, porque usan los mismos nombres de hueso. Licencias y fechas de verificación: `tools/salon3d/LICENSES.md`.
 
 Hechos verificados (en pruebas, no en el celular):
-- Clienta c1: 9349 triángulos, 52 huesos, 6 materiales, 3 animaciones, 7 mallas; el `.glb` pesa 228,968 bytes con compresión Draco (presupuesto: 12000 triángulos, 65 huesos, 6 materiales, 900,000 bytes).
+- Clienta c1: 11,107 triángulos (antes 9349), 52 huesos, 6 materiales, 3 animaciones, 7 mallas; el `.glb` pesa 235,860 bytes con compresión Draco (presupuesto: 12000 triángulos, 65 huesos, 6 materiales, 900,000 bytes).
 - Una clienta se dibuja con 7 llamadas de dibujo (cuerpo y cabello tienen dos piezas cada uno), no con una: con 17 clientas son unas 262 con sombras.
 - Peso nuevo que el 3D agrega al juego: el visor empaquetado con Three.js pesa 657 KB (168 KB comprimido), el decodificador Draco 192 KB en WebAssembly (63 KB comprimido) más 58 KB de envoltorio, y cada clienta 229 KB. El juego hoy pesa menos de 3 MB al inicio; esto hay que cargarlo solo al entrar al salón 3D, nunca al inicio.
-- Cuidado con la multitud: 17 clientas de 9349 triángulos son unos 159 mil, contra 29.9 mil medidos con figuras de relleno. Para las clientas de fondo hará falta una versión con menos triángulos.
+- Cuidado con la multitud: 17 clientas de 11,107 triángulos son unos 189 mil, contra 29.9 mil medidos con figuras de relleno. Para las clientas de fondo hará falta una versión con menos triángulos.
 - Cara: se pinta con código en una textura (cejas, ojos, boca) a partir de la persona del juego, y la piel Porcelana a Ébano se ve bien (sin caras negras ni quemadas).
 - El visor funciona con y sin WebGL2 (muestra un aviso), con el decodificador Draco en WebAssembly o en JavaScript, y en vertical y horizontal; 8 pruebas en navegador lo verifican.
 - Los cuadros por segundo medidos aquí no valen (el entorno dibuja por software): la cifra real sale del celular de Vick.
 
 Lo que se ve, a ojo, en el tablero de comparación con el retrato pintado (honesto):
-- El 3D queda por debajo del retrato pintado: parece maniquí, con rasgos pintados planos, ojos pequeños y sin sombra de nariz.
-- El borde de las blusas y el flequillo salen dentados porque la malla del cuerpo es gruesa; el cabello son cáscaras planas.
-- Hay un parche de piel en una sien, entre el casquete y la cortina del cabello.
+- Primera versión: el 3D quedaba por debajo del retrato pintado (maniquí, rasgos pintados planos, ojos de unos 18 px, borde de blusas y flequillo dentados, parche de piel en una sien). Vick pidió mejorar cara y cabello.
+- Segunda versión (2026-12-15, tarea 8): la cara usa toda su textura (antes solo una cuarta parte), con ojos grandes, labios, nariz y cejas pintados; el cabello es una pieza propia con raya y flequillo (`hair_long`/`hair_short`, UV propio, textura de hebras con recorte alfa); la blusa de tirantes se corta con planos y ya no sale dentada. Siguen pendientes: blusa de cuello y mangas con borde dentado, puntas del cabello irregulares, zapatos como bultos oscuros y falda amontonada al sentarse.
 - Los zapatos son bultos oscuros; sentada, la falda se amontona y las manos flotan.
 - Proporciones, caminar y sentarse sí se ven bien.
 
@@ -154,7 +153,7 @@ Medición pendiente en el celular de Vick (la hace él con el enlace del visor, 
 ## 9. Riesgos
 
 - Que el 3D se vea distinto del retrato pintado. **Confirmado en parte:** hoy queda claramente por debajo del retrato (ver 8). Depende del veredicto de Vick; opciones si no pasa: más pintura en la textura de la cara, cabello y ropa modelados aparte, o cambiar de enfoque antes de la fase 1.
-- Rendimiento con modelos reales en celulares de gama media. Falta la medición en el celular de Vick (ver 8); el riesgo principal son los 9349 triángulos por clienta en multitudes.
+- Rendimiento con modelos reales en celulares de gama media. Falta la medición en el celular de Vick (ver 8); el riesgo principal son los 11,107 triángulos por clienta en multitudes.
 - Arte: cuerpos, ropa y muebles son mucho trabajo. **Resuelto para el cuerpo:** Blender corre sin interfaz y los datos de MPFB2 (CC0) bastan, sin usar su código (ruta B). Sigue abierto el mismo trabajo para ropa, muebles y mercancía.
 - Variedad: hoy solo hay tres diseños de clienta (c1 a c3). Un salón con mucha gente necesita más; crearlas requiere que Vick lo pida.
 - Licencias de modelos, animaciones y herramientas de IA. **Verificadas para lo usado en la fase 0** (`tools/salon3d/LICENSES.md`); Mixamo y las herramientas de IA se revisan de nuevo antes de usarlos.
