@@ -1,0 +1,417 @@
+/* Visor de prueba de la fase 0: una clienta en 3D con capas de ropa y cabello, cara pintada, tres animaciones y clones.
+   Herramienta de desarrollo (no forma parte del juego). ART, DATA y CAST salen de www/js/ y se cargan como scripts normales. */
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { personToLayers } from "./person_layers.js";
+import { paintFace, uvToPixel } from "./face_paint.js";
+
+const $ = (s) => document.querySelector(s);
+const MSG_ASSET = "No se pudo cargar a la clienta";
+const MSG_WEBGL = "No se pudo iniciar el 3D en este navegador.";
+const FACE_SIZE = 1024;
+const FOV = 35;
+const CHAIR_Z = -0.55;
+const STAND_CLIPS = ["idle", "walk"];
+const HAIR_LAYERS = ["hair_long", "hair_short"];
+const TOP_LAYERS = ["top_tirantes", "top_cuello"];
+
+/* ---------- contrato publico para las pruebas ---------- */
+const api = (window.__salon3d = {
+  ready: false, error: null, clips: [], layers: [],
+  drawCalls: () => 0, triangles: () => 0, play() {}, view() {}, setPerson() {}, clones() {},
+  screenBox: () => ({ x0: 0, y0: 0, x1: 0, y1: 0 }), hipsPose: () => [], facePixel: () => [0, 0, 0],
+});
+
+function fail(text) {
+  api.ready = false;
+  api.error = text;
+  const el = $("#msg");
+  el.textContent = text;
+  el.style.display = "block";
+}
+
+function webglAvailable() {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    if (!gl) return false;
+    const lose = gl.getExtension("WEBGL_lose_context");
+    if (lose) lose.loseContext();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function main() {
+  if (!webglAvailable()) return fail(MSG_WEBGL);
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: $("#c"), antialias: true, powerPreference: "high-performance" });
+  } catch (_) {
+    return fail(MSG_WEBGL);
+  }
+
+  /* ---------- escena ---------- */
+  const SKY = 0xf3dfe4;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(SKY);
+  scene.fog = new THREE.Fog(SKY, 16, 34);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 60);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xf0d2d6, 2.2));
+  const sun = new THREE.DirectionalLight(0xfff1e4, 2.4);
+  sun.position.set(-3, 7, 5);
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 24 });
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun, sun.target);
+  renderer.shadowMap.enabled = true;
+
+  const stdMat = (color, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
+  const box = (w, h, d, mat, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+    return m;
+  };
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), stdMat(0xe9d2c0, 1));
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+  const wood = stdMat(0xb98a63), pinkSeat = stdMat(0xe38aa6), white = stdMat(0xffffff, 0.6), gold = stdMat(0xd6ae55, 0.5);
+  // Silla de la estacion: el personaje se sienta en ella (su posicion final sale de la animacion `sit`).
+  const chair = new THREE.Group();
+  const chairBox = (w, h, d, mat, x, y, z) => { const m = box(w, h, d, mat, x, y, z); scene.remove(m); chair.add(m); };
+  chairBox(0.46, 0.05, 0.46, pinkSeat, 0, 0.425, 0);
+  chairBox(0.46, 0.46, 0.05, pinkSeat, 0, 0.72, -0.2);
+  for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) chairBox(0.04, 0.4, 0.04, wood, x, 0.2, z);
+  chair.position.set(0, 0, CHAIR_Z);
+  scene.add(chair);
+  // Banca de espera y mostrador sencillos.
+  box(0.5, 0.06, 1.5, pinkSeat, 4.2, 0.43, -0.4); box(0.06, 0.5, 1.5, pinkSeat, 4.45, 0.7, -0.4);
+  for (const z of [-1.05, 0.25]) box(0.05, 0.4, 0.05, wood, 4.2, 0.2, z);
+  box(2.6, 1.0, 0.6, white, 0, 0.5, -5.2); box(2.7, 0.06, 0.7, gold, 0, 1.03, -5.2);
+
+  /* ---------- carga ---------- */
+  let gltf, faceUv;
+  try {
+    const draco = new DRACOLoader();
+    draco.setDecoderPath("draco/");
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(draco);
+    [gltf, faceUv] = await Promise.all([
+      loader.loadAsync("c1.glb"),
+      fetch("c1.face_uv.json").then((r) => { if (!r.ok) throw new Error("face_uv " + r.status); return r.json(); }),
+    ]);
+    draco.dispose();
+  } catch (_) {
+    return fail(MSG_ASSET);
+  }
+
+  const base = (o) => o.name.replace(/_\d+$/, "");
+  const parts = {};      // nombre de capa -> objetos de ese nombre (el nodo y sus mallas)
+  const mats = {};       // nombre de material -> material
+  gltf.scene.traverse((o) => {
+    if (o.isMesh || o.isGroup || o.isSkinnedMesh) (parts[base(o)] = parts[base(o)] || []).push(o);
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.frustumCulled = true;
+      for (const m of [].concat(o.material)) mats[m.name] = m;
+    }
+  });
+  api.layers = Object.keys(parts).filter((n) => !/^(Scene|Armature)/.test(n)).sort();
+  api.clips = gltf.animations.map((c) => c.name);
+  const clipByName = Object.fromEntries(gltf.animations.map((c) => [c.name, c]));
+  if (!clipByName.idle || !clipByName.walk || !clipByName.sit || !mats.face || !mats.skin) return fail(MSG_ASSET);
+
+  /* ---------- la persona y su aspecto ---------- */
+  const c1 = (typeof CAST !== "undefined" && CAST.c1) || { skin: 1, eye: "cafe", hair: "caramelo", brow: "castano" };
+  const clothColours = (typeof DATA !== "undefined" && DATA.CLOTH_COLORS) || ["#f2a7c0"];
+  let person = {
+    art: "c1", skin: c1.skin, eye: c1.eye,
+    hair: { style: "liso", len: 1, color: c1.hair },
+    brows: { shape: "natural", color: c1.brow },
+    top: { id: "tirantes", c: clothColours[1] || clothColours[0] },
+  };
+
+  const faceCanvas = document.createElement("canvas");
+  faceCanvas.width = faceCanvas.height = FACE_SIZE;
+  const faceCtx = faceCanvas.getContext("2d", { willReadFrequently: true });
+  const faceTex = new THREE.CanvasTexture(faceCanvas);
+  faceTex.flipY = false;                       // la UV viene en convencion glTF (v hacia abajo), igual que el lienzo
+  faceTex.colorSpace = THREE.SRGBColorSpace;
+  faceTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  mats.face.map = faceTex;
+  mats.face.color.set(0xffffff);
+  mats.face.needsUpdate = true;
+
+  const show = (names, chosen) => { for (const n of names) for (const o of parts[n] || []) o.visible = n === chosen; };
+  function applyPerson() {
+    const L = personToLayers(person, ART);
+    show(HAIR_LAYERS, L.hair.mesh);
+    show(TOP_LAYERS, L.top.mesh);
+    mats.skin.color.set(L.skin.base);
+    if (mats.hair) mats.hair.color.set(L.hair.color);
+    if (mats.top) mats.top.color.set(L.top.color);
+    if (mats.bottom) mats.bottom.color.set(L.bottom.color);
+    if (mats.shoes) mats.shoes.color.set(L.shoes.color);
+    paintFace(faceCtx, FACE_SIZE, faceUv, L, person);
+    faceTex.needsUpdate = true;
+  }
+  applyPerson();
+
+  /* ---------- personajes: el principal y sus clones ---------- */
+  const chars = [];
+  function makeChar(source, index) {
+    const holder = new THREE.Group();
+    const root = index === 0 ? source : SkeletonUtils.clone(source);
+    holder.add(root);
+    scene.add(holder);
+    const mixer = new THREE.AnimationMixer(root);
+    const actions = Object.fromEntries(Object.entries(clipByName).map(([n, c]) => [n, mixer.clipAction(c)]));
+    let hips = null, head = null;
+    root.traverse((o) => {
+      if (o.isBone && /Hips$/.test(o.name)) hips = o;
+      if (o.isBone && /Head$/.test(o.name)) head = o;
+    });
+    return { holder, root, mixer, actions, hips, head, current: null, z: 0 };
+  }
+  function playOn(ch, name, fade = 0.2) {
+    const next = ch.actions[name];
+    if (!next || ch.current === next) return;
+    next.reset().play();
+    if (ch.current) ch.current.crossFadeTo(next, fade, false);
+    ch.current = next;
+    ch.name = name;
+  }
+  const main_ = makeChar(gltf.scene, 0);
+  chars.push(main_);
+  const hipsBone = main_.hips;
+  if (!hipsBone) return fail(MSG_ASSET);
+
+  // Donde queda la cadera en la animacion `sit`, para poner al personaje encima de la silla.
+  const sitAction = main_.actions.sit;
+  sitAction.reset().play();
+  sitAction.time = clipByName.sit.duration / 2;
+  main_.mixer.update(0);
+  main_.holder.updateMatrixWorld(true);
+  const sitHips = new THREE.Vector3();
+  hipsBone.getWorldPosition(sitHips);
+  main_.mixer.stopAllAction();
+  const SIT_Z = CHAIR_Z - sitHips.z;
+  playOn(main_, "idle");
+
+  // Posiciones de los clones: detras del principal, en filas hacia el fondo.
+  // En pantalla vertical el grupo se arma mas angosto y profundo; en horizontal, mas ancho.
+  const SLOTS = [];
+  for (let iz = 0; iz >= -7; iz--) for (let ix = -3; ix <= 3; ix++) SLOTS.push([ix * 0.9, iz * 1.0]);
+  let slotsFor = "";
+  function sortSlots() {
+    const portrait = window.innerHeight > window.innerWidth;
+    if (slotsFor === String(portrait)) return false;
+    const wx = portrait ? 1.8 : 1;
+    SLOTS.sort((a, b) => Math.hypot(a[0] * wx, a[1] * 0.9) - Math.hypot(b[0] * wx, b[1] * 0.9) || b[1] - a[1] || a[0] - b[0]);
+    slotsFor = String(portrait);
+    return true;
+  }
+  let count = 1;
+  const frameBox = { minx: 0, maxx: 0, minz: 0, maxz: 0 };
+  function setClones(n) {
+    n = Math.max(1, Math.min(SLOTS.length, Math.round(Number(n)) || 1));
+    while (chars.length > n) {
+      const ch = chars.pop();
+      ch.mixer.stopAllAction();
+      scene.remove(ch.holder);
+    }
+    while (chars.length < n) {
+      const i = chars.length;
+      sortSlots();
+      const ch = makeChar(gltf.scene, i);
+      ch.holder.position.set(SLOTS[i][0], 0, SLOTS[i][1]);
+      playOn(ch, STAND_CLIPS[i % STAND_CLIPS.length], 0);
+      ch.current.time = (i * 0.37) % ch.current.getClip().duration;   // desfasados entre si
+      ch.mixer.timeScale = 0.9 + ((i * 7) % 5) * 0.05;
+      chars.push(ch);
+    }
+    count = n;
+    layout();
+  }
+  function placeSlots() {
+    sortSlots();
+    chars.forEach((ch, i) => { if (i > 0) ch.holder.position.set(SLOTS[i][0], 0, SLOTS[i][1]); });
+    const xs = SLOTS.slice(0, count).map((s) => s[0]), zs = SLOTS.slice(0, count).map((s) => s[1]);
+    Object.assign(frameBox, { minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs) });
+  }
+
+  /* ---------- camara orbital y encuadre ---------- */
+  const view = { az: 0.35, el: 0.1, zoom: 1, dist: 4, mode: "body", target: new THREE.Vector3(0, 0.85, 0) };
+  const panel = $("#panel");
+  function usableRect() {
+    const W = window.innerWidth, H = window.innerHeight, p = panel.getBoundingClientRect();
+    if (p.width >= W * 0.9) return { x: 0, y: 0, w: W, h: Math.max(H * 0.35, p.top) };   // panel abajo (vertical)
+    return { x: 0, y: 0, w: Math.max(W * 0.35, p.left), h: H };                              // panel al lado (horizontal)
+  }
+  function layout() {
+    const W = window.innerWidth, H = window.innerHeight;
+    placeSlots();
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H;
+    const u = usableRect();
+    const face = view.mode === "face";
+    // Ancho que ocupa el grupo en pantalla: su ancho de frente mas su fondo visto de lado (por el giro de la camara).
+    const spanX = frameBox.maxx - frameBox.minx + 0.9, spanZ = frameBox.maxz - frameBox.minz + 0.9;
+    const widthM = face ? 0.42 : spanX * Math.cos(view.az) + spanZ * Math.abs(Math.sin(view.az)), heightM = face ? 0.42 : 1.85;
+    const half = Math.tan((FOV * Math.PI) / 360);
+    const fit = (1.12 * H) / (2 * half) * Math.max(heightM / u.h, widthM / u.w);
+    view.dist = face ? fit : fit + (frameBox.maxz - (frameBox.minz + frameBox.maxz) / 2);
+    if (!face) view.target.set((frameBox.minx + frameBox.maxx) / 2, 0.85, (frameBox.minz + frameBox.maxz) / 2);
+    camera.setViewOffset(W, H, -(u.x + u.w / 2 - W / 2), -(u.y + u.h / 2 - H / 2), W, H);
+    scene.fog.near = view.dist * 2.5;       // la niebla solo esconde el borde del piso, no a las clientas
+    scene.fog.far = view.dist * 6;
+    camera.far = Math.max(60, view.dist * 8);
+    camera.updateProjectionMatrix();
+    placeCamera();
+  }
+  function placeCamera() {
+    const d = view.dist * view.zoom, c = Math.cos(view.el);
+    camera.position.set(view.target.x + d * Math.sin(view.az) * c, view.target.y + d * Math.sin(view.el), view.target.z + d * Math.cos(view.az) * c);
+    camera.lookAt(view.target);
+    camera.updateMatrixWorld(true);
+  }
+  window.addEventListener("resize", layout);
+  if (window.ResizeObserver) new ResizeObserver(layout).observe(panel);
+
+  const canvas = $("#c");
+  let drag = null;
+  canvas.addEventListener("pointerdown", (e) => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    view.az -= (e.clientX - drag.x) * 0.007;
+    view.el = Math.max(-0.15, Math.min(1.2, view.el + (e.clientY - drag.y) * 0.005));
+    drag.x = e.clientX; drag.y = e.clientY;
+    placeCamera();
+  });
+  const endDrag = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom = Math.max(0.35, Math.min(2, view.zoom * Math.exp(e.deltaY * 0.001))); placeCamera(); }, { passive: false });
+
+  /* ---------- calidad ---------- */
+  function setQuality(high) {
+    renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+    sun.castShadow = high;
+    layout();
+  }
+
+  /* ---------- controles ---------- */
+  const pressed = (group, match) => group.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(match(b))));
+  const fill = (sel, items) => { const el = $(sel); el.innerHTML = ""; items.forEach(([v, t]) => el.add(new Option(t, v))); return el; };
+  fill("#skin", ART.SKIN.map((s, i) => [i, s.n])).value = String(person.skin);
+  fill("#hairc", Object.entries(ART.HAIRC).map(([k, v]) => [k, v[0]])).value = person.hair.color;
+  fill("#style", (DATA.HAIR_STYLES || []).map((s) => [s.id, s.n])).value = person.hair.style;
+  fill("#top", [["tirantes", "Tirantes"], ["cuello", "Cuello alto"], ["hombros", "Hombros descubiertos"], ["strapless", "Strapless"]]).value = person.top.id;
+  const sw = $("#swatches");
+  clothColours.forEach((c) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.c = c; b.style.background = c; b.setAttribute("aria-label", "Color " + c);
+    b.setAttribute("aria-pressed", String(c === person.top.c));
+    sw.appendChild(b);
+  });
+  const setPerson = (partial) => {
+    const p = partial || {};
+    person = { ...person, ...p, hair: { ...person.hair, ...(p.hair || {}) }, top: { ...person.top, ...(p.top || {}) }, brows: { ...person.brows, ...(p.brows || {}) } };
+    applyPerson();
+    $("#skin").value = String(Math.max(0, Math.min(ART.SKIN.length - 1, Number(person.skin) || 0)));
+    if (person.hair.color in ART.HAIRC) $("#hairc").value = person.hair.color;
+    if (person.hair.style) $("#style").value = person.hair.style;
+    if (person.top.id) $("#top").value = person.top.id;
+    pressed(sw, (b) => b.dataset.c === person.top.c);
+  };
+  $("#skin").addEventListener("change", (e) => setPerson({ skin: Number(e.target.value) }));
+  $("#hairc").addEventListener("change", (e) => setPerson({ hair: { color: e.target.value } }));
+  $("#style").addEventListener("change", (e) => setPerson({ hair: { style: e.target.value } }));
+  $("#top").addEventListener("change", (e) => setPerson({ top: { id: e.target.value } }));
+  sw.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setPerson({ top: { c: b.dataset.c } }); });
+
+  let sitting = false;
+  const setView = (mode) => {
+    if (mode !== "body" && mode !== "face") return;
+    view.mode = mode;
+    view.zoom = 1;
+    view.az = mode === "face" ? 0.12 : 0.35;
+    view.el = mode === "face" ? 0.03 : 0.1;
+    pressed($("#views"), (b) => b.dataset.view === mode);
+    layout();
+  };
+  $("#views").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setView(b.dataset.view); });
+  const play = (name) => {
+    if (!clipByName[name]) return;
+    playOn(main_, name);
+    sitting = name === "sit";
+    pressed($("#clips"), (b) => b.dataset.clip === name);
+  };
+  $("#clips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) play(b.dataset.clip); });
+  $("#clones").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { setClones(Number(b.dataset.n)); pressed($("#clones"), (x) => x === b); } });
+  $("#quality").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { setQuality(b.dataset.q === "high"); pressed($("#quality"), (x) => x === b); } });
+
+  /* ---------- contrato publico ---------- */
+  api.drawCalls = () => renderer.info.render.calls;
+  api.triangles = () => renderer.info.render.triangles;
+  api.play = play;
+  api.view = setView;
+  api.setPerson = setPerson;
+  api.clones = (n) => { setClones(n); pressed($("#clones"), (b) => Number(b.dataset.n) === count); };
+  api.hipsPose = () => { const p = hipsBone.position, q = hipsBone.quaternion; return [p.x, p.y, p.z, q.x, q.y, q.z, q.w]; };
+  api.facePixel = (name) => {
+    const [x, y] = uvToPixel(faceUv[name], FACE_SIZE);
+    const d = faceCtx.getImageData(x, y, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  };
+  api.screenBox = () => {
+    main_.holder.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(main_.holder, true), v = new THREE.Vector3();
+    let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      v.set(x, y, z).project(camera);
+      x0 = Math.min(x0, (v.x + 1) / 2); x1 = Math.max(x1, (v.x + 1) / 2);
+      y0 = Math.min(y0, (1 - v.y) / 2); y1 = Math.max(y1, (1 - v.y) / 2);
+    }
+    return { x0, y0, x1, y1 };
+  };
+
+  /* ---------- bucle ---------- */
+  const hud = $("#hud");
+  let last = performance.now(), frames = 0, acc = 0, fps = 0;
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    for (const ch of chars) ch.mixer.update(dt);
+    const targetZ = sitting ? SIT_Z : 0;       // el principal camina hacia la silla para sentarse
+    main_.z += (targetZ - main_.z) * (1 - Math.exp(-8 * dt));
+    main_.holder.position.z = main_.z;
+    if (view.mode === "face" && main_.head) {      // la vista de cara sigue a la cabeza (cambia al sentarse)
+      main_.holder.updateMatrixWorld(true);
+      main_.head.getWorldPosition(view.target);
+      view.target.y += 0.06;
+      placeCamera();
+    }
+    renderer.render(scene, camera);
+    if (!api.ready) api.ready = true;
+    frames++; acc += dt;
+    if (acc > 0.5) {
+      fps = frames / acc; frames = 0; acc = 0;
+      const i = renderer.info.render;
+      hud.textContent = `${fps.toFixed(0)} FPS\n${i.calls} llamadas de dibujo\n${(i.triangles / 1000).toFixed(1)} mil triángulos`;
+    }
+    requestAnimationFrame(frame);
+  }
+  setQuality(true);
+  setClones(1);
+  requestAnimationFrame(frame);
+}
+
+main().catch(() => fail(MSG_ASSET));
