@@ -1,0 +1,148 @@
+# Ceci's Fashion: el salón como una tienda en 3D (diseño)
+
+Fecha: 2026-12-15. Estado: borrador para que Vick lo apruebe. Nada de esto está construido; la prueba técnica del salón 3D fue desechable y no está en el repositorio.
+
+Convención del documento: lo que dice "Vick decidió" lo dijo él. Lo que dice "mi decisión" lo propuse yo y puede cambiarse. Lo que dice "por verificar" no lo he comprobado todavía.
+
+## 1. Intención y por qué
+
+Vick quiere que Ceci's Fashion se juegue como un simulador de tienda en primera persona, al estilo de TCG Card Shop Simulator, pero con un salón de belleza. El jugador recorre su propio salón, atiende clientas que llegan hechas un desastre, las limpia, les da un servicio, las viste, les cobra y hace crecer el negocio: renta locales mejores, compra decoración y mercancía, contrata empleadas y paga las cuentas.
+
+Lo que se conserva: el arte semirrealista pintado, los minijuegos pintados de cerca (dan la precisión que un recorrido en 3D no da) y toda la lógica de servicios, calificación, fama y monedas que ya existe.
+
+## 2. Metas, no metas y anti metas
+
+Metas:
+- Que el jugador sienta que camina por un salón vivo, con clientas que esperan, se sientan, pasan a la silla y al mostrador.
+- Que el negocio tenga decisiones reales: qué mercancía comprar, cuándo pagar cuentas, a quién contratar, qué local rentar.
+- Que la clienta que se ve en el salón sea la misma que luego se ve en el minijuego (mismo cabello, piel, maquillaje, ropa, problemas).
+
+No metas (por ahora):
+- Fotorrealismo. El look es semirrealista pintado, creíble y fluido.
+- Multijugador, desplazamiento por varios pisos, o salir a la calle.
+- Reemplazar los minijuegos pintados por servicios en 3D.
+
+Anti metas (si pasa esto, el proyecto falló aunque funcione):
+- Que se sienta lento o con tirones en un celular de gama media.
+- Que la clienta en 3D parezca otra persona que en el minijuego.
+- Que el juego actual (que ya está publicado) se rompa o se vuelva mucho más pesado de descargar para quien no entra al salón 3D.
+
+## 3. Restricciones
+
+- Reglas vigentes del proyecto (CLAUDE.md): arte nuevo con Gemini (respaldo Leonardo AI), sin emojis en la interfaz, personajes originales, nada de caras con acabado fotográfico, no crear clientas nuevas hasta que Vick lo pida, y las reglas de seguridad (nunca escribir contraseñas, claves ni tokens en el repositorio; la carpeta Descargas es personal).
+- Vick inicia sesión él mismo en cualquier servicio (Adobe para Mixamo, Meshy o Tripo si se usan, Gemini). Yo no escribo contraseñas ni códigos.
+- El juego no tiene paso de compilación hoy. El APK solo carga el sitio de Render, así que los cambios web no piden APK nuevo.
+- Peso: el juego actual debe seguir por debajo de 3 MB al arrancar. El salón 3D se descarga aparte, solo al entrar.
+- Celular primero: controles táctiles, vertical y horizontal.
+
+## 4. Enfoques considerados
+
+Vista:
+- A. Desde arriba (como el hub actual): rechazada por Vick, no es lo que quiere.
+- B. Corte lateral: rechazada.
+- C. Primera persona 3D como TCG: elegida por Vick.
+
+Cómo se construye el 3D (mi decisión, Vick me entregó el cómo):
+- 1. Three.js dentro del juego actual, con personas armadas por capas (cuerpo, cabello, ropa y zapatos sobre un mismo esqueleto) y animaciones de caminar y sentarse. Elegida: reutiliza todo lo que ya existe (minijuegos, datos, guardado) y los modelos por capas permiten cambiar ropa y cabello.
+- 2. Un motor aparte (Godot o Unity) exportado a web: descartada por ahora. Obligaría a reescribir o incrustar los minijuegos y, en teoría, carga más, pero esto último no lo verifiqué.
+- 3. Generar a las personas con IA de imagen a 3D: descartada para personas (salen como una sola pieza fusionada, no se les cambia la ropa) y reservada para muebles y productos, donde una pieza única sirve. Las condiciones de licencia de los planes gratuitos varían según la fuente: por verificar antes de usarlas.
+
+Cómo se hacen las personas (mi decisión): MakeHuman para cuerpos base (sus exportaciones son CC0, por verificar los activos concretos), Blender para ensamblar y ajustar, y Mixamo para animaciones (gratis con cuenta Adobe, uso comercial permitido, por verificar términos al empezar).
+
+## 5. Lo que Vick decidió
+
+- Vista en primera persona como TCG. Modelos 3D reales para clientas, empleadas, muebles y productos, aunque cueste más trabajo. Look semirrealista pintado.
+- Controles en celular: joystick virtual para caminar, arrastrar para mirar, tocar para interactuar (mi propuesta, él aceptó).
+- Ritmo del día intermedio: el jugador abre y cierra el salón; reloj suave mientras está abierto; una clienta solo se va tras una espera muy larga; indicador de paciencia sobre su cabeza.
+- Las cuentas (luz, agua, renta) las paga el jugador cuando decida, desde el celular del juego, no se cobran solas al cerrar.
+- Cuentas sin pagar: recargo que crece cada día y luego un corte temporal. Sin luz: salón a oscuras, lámparas y secadora no funcionan. Sin agua: no se puede lavar cabello. Renta atrasada: la dueña advierte pero no desaloja. Al pagar, todo vuelve de inmediato.
+- Todo lo demás del recorrido, productos, celular y empleados, tal como se describe en la sección 6 (Vick respondió "Todo está correcto").
+- Hacer primero una prueba técnica antes de escribir este documento.
+
+## 6. Diseño
+
+### 6.1 Vista y controles
+- Primera persona dentro del salón. Cámara a altura de ojos, con balanceo leve al caminar.
+- Celular: joystick virtual en la mitad izquierda (aparece donde se toca), arrastrar en la mitad derecha para mirar, botón Interactuar y mira en el centro. Computadora: WASD, ratón y tecla E.
+- Una etiqueta junto a la mira nombra lo que se puede hacer ("Atender a Sofía", "Cobrar", "Estante de productos").
+- Opción de calidad baja (sin sombras, resolución normal) para celulares lentos.
+
+### 6.2 Ritmo del día (mi decisión sobre las cifras)
+- Un día de juego dura de 6 a 8 minutos reales con el salón abierto. Las cuentas llegan cada 7 días de juego y se tienen 3 días para pagarlas. Todas las cifras se afinan al jugar.
+
+### 6.3 Recorrido de una clienta
+1. Llega hecha un desastre: de 1 a 3 problemas visibles en su modelo 3D (cabello enredado o sucio, cara sucia, granitos). Son los mismos que aparecen en el minijuego.
+2. Sala de espera: se sienta y espera su turno. Su barra de paciencia baja; si llega a cero se va y cuenta como perdida.
+3. Silla de servicio libre: la clienta pasa sola. Limpieza solo de lo que necesita: desenredar, limpieza facial, quitar granitos (minijuegos existentes) y lavar el cabello (minijuego nuevo en el lavabo).
+4. Servicio principal, distinto en cada clienta: uñas, depilación, maquillaje, pestañas, tinte o recortar cejas (minijuegos existentes).
+5. Probador: el jugador la viste sobre su modelo 3D que gira, según las preferencias que ella muestra. No hay minijuego pintado de ropa. Ella califica el atuendo.
+6. Puede recorrer el salón y comprar productos de los estantes.
+7. Paga todo junto en la caja; el jugador cobra servicios y productos.
+
+Los minijuegos existentes se reutilizan: `startService(c)` ya recibe una clienta con una lista de servicios. El salón 3D arma esa lista por etapas (limpieza, servicio principal) y retoma cuando cada etapa termina. La calificación, la fama y las monedas siguen saliendo de `scoreService` y `finishService`.
+
+### 6.4 Productos y estantes
+- Los estantes sirven para vender y para trabajar: los servicios gastan productos del mismo inventario.
+- Si algo se acaba a mitad de un servicio, el jugador se levanta, lo toma del estante y regresa.
+- La mercancía se compra desde el celular.
+
+### 6.5 El celular
+Secciones: mercancía, muebles y decoración, ropa, locales para rentar, cuentas (luz, agua, renta), fama y empleadas.
+
+### 6.6 Locales
+Se empieza en un local pobre y chico. Los locales siguientes dan más espacio y mejor vista y se rentan desde el celular. La decoración se compra y se coloca. Los cinco locales actuales de `DATA.LOCALES` son el punto de partida de los cinco tamaños de salón.
+
+### 6.7 Empleadas
+Como en TCG: reponen estantes, hacen servicios y cobran, según el puesto que el jugador les asigne desde el celular. Cada una tiene un nivel distinto en cada tarea (cobrar, acomodar, limpieza y cada servicio). Los servicios automáticos gastan el mismo inventario y su calidad depende del nivel. Sueldo semanal pagado desde el celular.
+
+### 6.8 Que la clienta en 3D sea la misma
+- Una sola fuente de verdad: el objeto de persona (`p`) que ya usan los minijuegos (piel, ojos, cabello, maquillaje, uñas, ropa, problemas). El modelo 3D se arma a partir de ese objeto.
+- La cara 3D usa una textura hecha con las mismas capas pintadas del minijuego.
+- Límite honesto: a distancia de caminata la clienta es reconocible (cabello, piel, maquillaje, atuendo) pero no idéntica píxel por píxel al retrato pintado de cerca.
+
+### 6.9 Cómo se conecta con el código actual (mi decisión)
+- El salón 3D reemplaza al hub como pantalla principal. Los minijuegos, `data.js`, el estado `S` y el guardado se conservan.
+- El juego sigue sin paso de compilación. El módulo 3D se compila aparte a un solo archivo (por ejemplo `www/js/salon3d.js`, generado con una herramienta del repositorio) y se carga solo al entrar al salón. Su lista va en `sw.js`.
+- Las pantallas actuales de tienda y decoración quedan como menú temporal hasta que exista el celular.
+
+## 7. Fases
+
+Cada fase termina en algo que Vick puede jugar en su celular, y se aprueba antes de pasar a la siguiente.
+
+- Fase 0, prueba de arte (mi decisión): una clienta modelada por capas con esqueleto, caminar, sentarse y reposo, dentro de un salón de prueba, comparada con su retrato pintado. Define el proceso de arte, las licencias y el costo real en el celular de Vick. Termina con su visto bueno al look.
+- Fase 1, salón y flujo de clientas: local 1 en 3D, nombrar el salón, abrir y cerrar, sala de espera, sillas, mostrador y caja, recorrido completo con los minijuegos existentes, lavar cabello nuevo, probador con vestido 3D y calificación.
+- Fase 2, celular, mercancía y estantes: el celular, compra de mercancía, estantes para vender, clientas que compran productos, muebles, decoración y ropa.
+- Fase 3, consumibles: los servicios gastan el inventario y se pueden acabar a mitad de servicio.
+- Fase 4, cuentas, fama y locales: luz, agua y renta con recargos y cortes, fama y los locales con distinto espacio y vista.
+- Fase 5, empleadas.
+
+## 8. Lo que enseñó la prueba técnica
+
+Medido en el celular de Vick con la página de prueba (figuras de relleno, calidad alta, horizontal, lienzo de 1678 por 510): 60 FPS estables con 5 o 6 clientas, de 152 a 204 llamadas de dibujo y de 9.7 a 13.1 mil triángulos. Joystick, mirar, atender, cobrar y tomar productos funcionaron.
+
+Sin medir todavía: la carga alta (8 clientas más), vertical, modelos reales con textura y esqueleto (cuestan más que las figuras de relleno), y la sensación de los controles. Los 60 FPS pueden ser el tope de su pantalla.
+
+Metas de rendimiento (mi propuesta, por confirmar en la fase 0): bajar a unas 100 llamadas de dibujo usando instancias y piezas unidas, y conservar el modo de calidad baja.
+
+## 9. Riesgos
+
+- Que el 3D se vea distinto del retrato pintado. Se mide en la fase 0.
+- Rendimiento con modelos reales en celulares de gama media. Se mide en la fase 0 y en cada fase.
+- Arte: cuerpos, ropa y muebles son mucho trabajo y en este entorno Blender no está instalado (por verificar si puedo instalarlo; si no, parte del modelado lo tendría que hacer Vick con otras herramientas).
+- Variedad: hoy solo hay tres diseños de clienta (c1 a c3). Un salón con mucha gente necesita más; crearlas requiere que Vick lo pida.
+- Licencias de modelos, animaciones y herramientas de IA.
+- Peso de la descarga del salón 3D.
+- Que sea demasiado grande: por eso las fases.
+
+## 10. Para quien construya
+
+- Precios, balance de dinero, número de clientas por día, valores de recargo y de sueldos: se afinan jugando.
+- Catálogo de muebles, ropa nueva (pantalones, faldas, shorts, blusas, playeras, zapatillas, tenis, collares, anillos, pulseras) y mercancía: lo define cada fase con Vick.
+- Distribución de cada local: se decide en la fase 4.
+- Pruebas: ampliar el arnés de `tools/qa/qa.py` con una prueba del recorrido completo en el salón 3D y una de rendimiento medida (llamadas de dibujo y FPS) por fase.
+
+## 11. Preguntas abiertas para Vick
+
+1. Los controles en tu celular: cómo se sintieron.
+2. Permiso para crear clientas nuevas (la fase 1 con tres sería muy repetitiva).
+3. Aceptar que la fase 0 va antes de construir el salón completo.
