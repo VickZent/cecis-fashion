@@ -94,10 +94,10 @@ altura del suelo y la silla se coloca con el asiento a 0.45 m, centrado en la ca
 
 Todo corre desde `tools/salon3d`. Dependencias (una vez): `npm install` (Three.js 0.187.0 y esbuild 0.28.2).
 
-    python3 -m pytest -q                 # presupuesto y activos (12 pruebas)
-    (cd viewer/src && node --test)       # de la persona del juego a las capas 3D (8 pruebas)
+    python3 -m pytest -q                 # presupuesto, activos y ruta B (esqueleto, pesos y cara de la clienta de IA)
+    (cd viewer/src && node --test)       # de la persona del juego a las capas 3D
     node build.mjs                       # empaqueta el visor en dist/ (carpeta ignorada por git)
-    python3 qa_viewer.py                 # 8 pruebas en Chrome real con WebGL por software
+    python3 qa_viewer.py                 # pruebas en Chrome real con WebGL por software (tarda cerca de un minuto)
 
 - `viewer/src/person_layers.js`: `personToLayers(p, art)` decide que capas y colores usa una persona del juego.
 - `viewer/src/face_paint.js`: pinta cejas, ojos y boca de la persona en la textura de la cara.
@@ -114,3 +114,52 @@ Todo corre desde `tools/salon3d`. Dependencias (una vez): `npm install` (Three.j
 
 Pone el retrato pintado de la clienta junto al 3D (reposo, caminando, sentada, pieles Porcelana y Ebano) y, abajo,
 la cara pintada contra las caras 3D de cerca. Es la base para el visto bueno del look.
+
+## Ruta B: clienta generada con IA (tarea 12, aprobada por Vick el 2026-12-16)
+
+`assets/c1_trellis.glb`: 11017 triangulos, 338172 bytes, 22 huesos `mixamorig:*`, 2 materiales (`body` y `face_overlay`) y las mismas
+tres animaciones (`idle`, `walk`, `sit`). En el visor se ve con `?model=trellis` o con el chip "B: hecha con IA"; `build.mjs`
+tambien la copia como `c1_trellis.glb.txt` (base64) para hospedajes que no sirven `.glb`.
+
+### Como se hizo (clienta 1)
+
+1. Imagen de cuerpo completo con Gemini a partir de la imagen de Vick (Vick inicia sesion; yo no escribo contrasenas).
+2. Malla con textura de 2048 px en el Space de TRELLIS de Hugging Face (modelo MIT, cuenta gratis de Vick). La salida cruda queda en
+   `assets/source/clienta1_trellis_source.glb`.
+3. Primer plano de la cara, tambien con Gemini: `assets/source/clienta1_face_closeup.jpg`. Los puntos `eye_r`, `eye_l`, `mouth` y `chin`
+   (en pixeles) van en `clienta1_face_landmarks.json` junto con el recorte (`box`) y la ganancia de color por canal (`gain`).
+4. `python3 blender/face_prepare.py assets/source/clienta1_face_landmarks.json assets/source/clienta1_face_ready.jpg` (python del
+   sistema; usa Pillow y numpy) recorta, iguala el tono de piel y escribe `clienta1_face_ready.landmarks.json` (u, v de 0 a 1).
+5. Desde `tools/salon3d`, con el Python de Blender:
+
+       /home/claude/work/blender/venv/bin/python blender/rig_trellis.py -- --src assets/source/clienta1_trellis_source.glb \
+         --out assets/c1_trellis.glb --face assets/source/clienta1_face_ready.jpg \
+         --face-landmarks assets/source/clienta1_face_ready.landmarks.json [--preview /tmp/pose]
+
+   `--preview` guarda capturas de reposo, caminar y sentarse (de frente y de lado) para revisarlas a ojo.
+
+Dependencias: `scipy` en el entorno de Blender (`uv pip install --python /home/claude/work/blender/venv/bin/python scipy`; `bpy` ya trae
+numpy) y numpy, scipy y Pillow en el `python3` del sistema para las pruebas y `face_prepare.py`.
+
+### Lo que esta medido a mano para la clienta 1 (se vuelve a medir en cada clienta nueva)
+
+`rig_trellis.py` no es una tuberia automatica: el esqueleto, los pesos y la capa de la cara usan numeros medidos a mano en la malla de
+esa clienta (en el modelo normalizado: alto = 1, z = fraccion del alto, el frente mira a -y). Una clienta nueva con otra figura o
+postura necesita medirlos otra vez, con vistas ortograficas de frente y de lado y con `--preview`:
+
+- `blender/trellis_joints.py`: cabeza, cola y padre de cada uno de los 22 huesos.
+- `blender/trellis_weights.py`: las semillas de cada miembro (capsulas por brazo y pierna, la linea `x = 0.113` donde la mano casi toca
+  la cadera, la zona del torso) y las alturas de las articulaciones donde se reparte el peso; tambien la zona de los triangulos que
+  se cortan entre la mano y la cadera (`arm_body_bridges`).
+- `blender/trellis_face.py`: `MESH_LANDMARKS` (donde caen en la malla los ojos, la boca y la barbilla), `FACE_OVAL` y `NECK_BAND`
+  (el ovalo de la cara y la banda del cuello con el collar, con bordes suaves).
+- `rig_trellis.py`: `SIT_HIPS_Z` (altura de la cadera sentada) y `TARGET_H` (alto final, 1.666 m como la ruta A).
+
+Las pruebas de `test_trellis_rig.py` y `test_trellis_face.py` fijan esos numeros de la clienta 1; una clienta nueva lleva sus propias
+pruebas. La clienta 1 pesa 338 KB y tiene 11 mil triangulos (de las demas se espera algo parecido, sin medir), y la capa de la cara agrega una llamada de dibujo por clienta.
+
+### Limites conocidos
+
+Un solo aspecto por clienta (no hay piel, cabello ni blusa intercambiables), manos con poco detalle y oscuras (una sola textura),
+piernas cortas (sentada, los pies flotan unos 4 a 5 cm) y cara ilustrada junto a un cuerpo de estilo mas suave. Los cuadros por
+segundo con 6 y 17 clientas distintas faltan medirlos en el celular de Vick.

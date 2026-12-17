@@ -70,3 +70,29 @@ def test_hair_layers_are_single_uv_mapped_shells():
         prim = mesh["primitives"][0]
         assert "TEXCOORD_0" in prim["attributes"], name
         assert mats[prim["material"]] == "hair", name
+
+
+# ---- documentacion de la ruta B (clienta generada con IA) ----
+TOOLS = Path(__file__).parent
+SPEC = TOOLS.parent.parent / "docs" / "superpowers" / "specs" / "2026-12-15-salon-3d-tipo-tienda-design.md"
+
+
+def test_readme_explains_how_to_rebuild_the_ai_clienta_and_what_is_measured_by_hand():
+    t = (TOOLS / "README.md").read_text(encoding="utf-8")
+    for needle in ("rig_trellis.py", "face_prepare.py", "?model=trellis", "scipy",
+                   "trellis_joints.py", "trellis_weights.py", "MESH_LANDMARKS", "FACE_OVAL", "NECK_BAND", "medidos a mano"):
+        assert needle in t, needle
+
+
+def test_spec_does_not_present_a_new_ai_clienta_as_a_mechanical_pipeline():
+    s = SPEC.read_text(encoding="utf-8")
+    assert "medidos a mano" in s
+    assert "trellis_joints.py" in s
+
+
+def test_licenses_cite_verifiable_sources_for_trellis_and_gemini():
+    t = (TOOLS / "LICENSES.md").read_text(encoding="utf-8")
+    assert "huggingface.co/microsoft/TRELLIS-image-large" in t
+    assert "github.com/microsoft/TRELLIS" in t
+    assert "terms_12_20_24" in t
+    assert "9to5google" not in t, "enlace que no se pudo verificar"
