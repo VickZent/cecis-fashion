@@ -117,8 +117,8 @@ la cara pintada contra las caras 3D de cerca. Es la base para el visto bueno del
 
 ## Ruta B: clienta generada con IA (tarea 12, aprobada por Vick el 2026-12-16)
 
-`assets/c1_trellis.glb`: 10846 triangulos, 328832 bytes, 22 huesos `mixamorig:*`, 3 materiales (`Material_0` del cuerpo, `head` de la
-cara y el cuello, `choker` del collar con su dije) y tres animaciones propias (`idle`, `walk`, `sit`, de `blender/trellis_anim.py`). En el visor se ve con `?model=trellis` o con el chip "B: hecha con IA"; `build.mjs`
+`assets/c1_trellis.glb`: 11714 triangulos, unos 355 KB, 22 huesos `mixamorig:*`, 6 materiales (`Material_0` del cuerpo, `head` de la
+cara y el cuello, `choker` del collar con su dije, y `top`, `bottom` y `shoes` de la ropa) y tres animaciones propias (`idle`, `walk`, `sit`, de `blender/trellis_anim.py`). En el visor se ve con `?model=trellis` o con el chip "B: hecha con IA"; `build.mjs`
 tambien la copia como `c1_trellis.glb.txt` (base64) para hospedajes que no sirven `.glb`.
 
 ### Como se hizo (clienta 1)
@@ -145,6 +145,16 @@ tambien la copia como `c1_trellis.glb.txt` (base64) para hospedajes que no sirve
    (512 x 1024). Esos triangulos cambian de material y de UV pero siguen siendo la misma malla; ya no hay borde ni llamada de dibujo
    extra por una capa transparente (el collar es un objeto aparte, una llamada mas por clienta).
 
+   **La ropa es de ella, no de su piel** (`blender/trellis_clothes.py`): TRELLIS entrega la clienta como una sola superficie con la
+   blusa, el pantalon y los tenis pintados en la piel. `classify` reparte cada triangulo en cuerpo, blusa, pantalon o tenis por el color
+   de la textura, el miembro al que pertenece y la altura, y limpia islas y bordes por votacion de vecinos. Cada prenda sale como un
+   objeto aparte (`top`, `bottom`, `shoes`; mismo esqueleto, misma imagen de atlas, un material cada una) suavizada con Taubin y
+   desplazada hacia afuera por la normal (`THICKNESS`: 3.0, 1.6 y 2.2 mm), asi la blusa cuelga sobre la cintura con su sombra y el
+   pantalon y los tenis tienen borde. Debajo queda un cuerpo base de piel (`inner_body`: la superficie de las prendas hundida
+   `INNER_DEPTH` y simplificada a unos 870 triangulos, con el color de la piel del brazo) para que no se vea hueco al cambiar o quitar
+   una prenda. `repair_dark` arregla los triangulos que caen en huecos casi negros del atlas (sin eso salian manchas grises).
+   Las prendas nuevas seran caparazones sobre este mismo cuerpo con su propia textura pintada.
+
 Dependencias: `scipy` en el entorno de Blender (`uv pip install --python /home/claude/work/blender/venv/bin/python scipy`; `bpy` ya trae
 numpy) y numpy, scipy y Pillow en el `python3` del sistema para las pruebas y `face_prepare.py`.
 
@@ -162,12 +172,14 @@ postura necesita medirlos otra vez, con vistas ortograficas de frente y de lado 
   (el ovalo de la cara y la banda del cuello, con bordes suaves: de ahi sale el alfa de la mezcla).
 - `blender/trellis_head.py`: la zona de la foto donde estan el collar y el dije (`remove_choker`, en fracciones de la foto) y las medidas
   del collar y del dije (alto de la correa, grosor, ancho y forma de la media luna). El circulo del cuello se mide solo en la malla.
+- `blender/trellis_clothes.py`: las alturas de cada prenda (`TOP_MIN_Z`, `PANTS_MAX_Z`, `PANTS_MIN_Z`, `SHOES_MAX_Z`), las reglas de color
+  de la blusa y el pantalon, el grosor (`THICKNESS`) y los umbrales de las manchas del atlas (`DARK_RATIO`, `SOLE_Z`).
 - `blender/trellis_anim.py`: los angulos de reposo, caminar y sentada (probados contra la malla: brazos sin atravesar el cuerpo,
   pies en el piso), `SIT_HIPS_Z` (altura de la cadera sentada) y `TARGET_H` (alto final, 1.666 m como la ruta A).
 
 Las pruebas de `test_trellis_rig.py`, `test_trellis_face.py`, `test_trellis_head.py` y `test_trellis_anim.py` fijan esos numeros de la clienta 1; una clienta
-nueva lleva sus propias pruebas. La clienta 1 pesa 329 KB y tiene 10.8 mil triangulos (de las demas se espera algo parecido, sin medir); el collar
-agrega una llamada de dibujo por clienta.
+nueva lleva sus propias pruebas. La clienta 1 pesa unos 355 KB y tiene 11.7 mil triangulos (de las demas se espera algo parecido, sin medir); el collar
+y cada prenda agregan una llamada de dibujo por clienta (cuatro mas).
 
 ### Limites conocidos
 

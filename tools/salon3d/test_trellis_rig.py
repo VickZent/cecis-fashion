@@ -142,13 +142,28 @@ def test_exported_clienta_has_a_baked_head_and_a_3d_choker_sharing_the_skeleton(
     mat = {m["name"]: m for m in gltf["materials"]}
     assert {"head", "choker"} <= set(mat), mat
     assert all(m.get("alphaMode", "OPAQUE") == "OPAQUE" for m in gltf["materials"])   # nada transparente: la cara es la misma superficie de la malla
-    body = next(m for m in gltf["meshes"] if m.get("name") != "choker")
+    body = next(m for m in gltf["meshes"] if m.get("name") == "body")
     assert len(body["primitives"]) == 2, "el cuerpo y la cabeza son la misma malla con dos materiales"
     choker = next(m for m in gltf["meshes"] if m.get("name") == "choker")
     prim = choker["primitives"][0]
     attrs = prim.get("extensions", {}).get("KHR_draco_mesh_compression", {}).get("attributes", prim["attributes"])
     assert {"POSITION", "COLOR_0", "JOINTS_0", "WEIGHTS_0"} <= set(attrs), attrs   # el color del cuero y del dije sale del vertice
     assert len(gltf["images"]) == 2                                        # la textura del cuerpo y la de la cabeza
+
+
+def test_exported_clothes_are_separate_pieces_with_their_own_material_so_they_can_be_swapped():
+    """La blusa, el pantalon y los tenis son objetos propios (cambiar de ropa = cambiar de objeto o de material), todos en el mismo esqueleto."""
+    gltf = read_glb_json(Path(__file__).parent / "assets" / "c1_trellis.glb")
+    meshes = {m.get("name"): m for m in gltf["meshes"]}
+    assert {"body", "top", "bottom", "shoes", "choker"} == set(meshes), set(meshes)
+    nodes = {n.get("name"): n for n in gltf["nodes"]}
+    for name in ("top", "bottom", "shoes", "body", "choker"):
+        assert "skin" in nodes[name], f"{name} comparte el esqueleto de la clienta"
+    assert len(gltf["skins"]) == 1
+    mats = [gltf["materials"][meshes[n]["primitives"][0]["material"]]["name"] for n in ("top", "bottom", "shoes")]
+    assert mats == ["top", "bottom", "shoes"], mats                       # un material por prenda: se puede tenir o cambiar sin tocar lo demas
+    assert len(gltf["images"]) == 2                                        # las prendas usan la misma textura del atlas: no pesan mas
+    assert len({m["name"] for m in gltf["materials"]}) == len(gltf["materials"]) == 6
 
 
 def test_clienta_materials_are_matte_not_metallic():
@@ -160,4 +175,7 @@ def test_clienta_materials_are_matte_not_metallic():
             assert 0 < pbr.get("metallicFactor", 1.0) <= 0.5 and 0.3 <= pbr.get("roughnessFactor", 1.0) <= 0.6
             continue
         assert pbr.get("metallicFactor", 1.0) == 0, m["name"]
+        if m["name"] == "shoes":                                           # lona y hule: un poco de brillo, nunca metal
+            assert 0.5 <= pbr.get("roughnessFactor", 1.0) <= 0.8
+            continue
         assert pbr.get("roughnessFactor", 1.0) >= 0.8, m["name"]

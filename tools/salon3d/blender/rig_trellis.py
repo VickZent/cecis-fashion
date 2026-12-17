@@ -9,6 +9,9 @@ de la foto se mezcla punto por punto con la textura del cuerpo y se hornea en un
 collar en el modelo normalizado) se limpia el collar pintado de la foto y se ponen el collar de cuero y el dije como piezas 3D que
 siguen el cuello (un objeto aparte, con el mismo esqueleto).
 
+La ropa (blusa, pantalon, tenis) se separa del cuerpo (trellis_clothes): cada prenda es un objeto con su material, con grosor y con el
+cuerpo de piel debajo, para poder cambiarla.
+
 Pasos: corta los triangulos que unen la mano con la cadera, calcula los pesos (trellis_weights), arma el esqueleto
 (trellis_joints), pone normales suaves (el .glb de TRELLIS no trae normales), baja la textura a 1024 y exporta con Draco.
 """
@@ -23,6 +26,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import trellis_anim as ta  # noqa: E402
+import trellis_clothes as tc  # noqa: E402
 import trellis_face as tf  # noqa: E402
 import trellis_fk as fk  # noqa: E402
 import trellis_head as th  # noqa: E402
@@ -32,6 +36,8 @@ import trellis_weights as tw  # noqa: E402
 TARGET_H = ta.TARGET_H    # mismo alto que la ruta A, para que la silla y la camara sirvan igual
 TEXTURE = 1024
 BODY_ROUGHNESS = 0.85
+CLOTH_ROUGHNESS = {tc.TOP: 0.92, tc.PANTS: 0.9, tc.SHOES: 0.65}   # algodon, mezclilla y goma: ninguna brilla como la piel de plastico
+CLOTH_MATERIAL = {tc.TOP: "top", tc.PANTS: "bottom", tc.SHOES: "shoes"}     # los mismos nombres que la ruta A: el visor cambia sus colores
 CHOKER_ROUGHNESS, CHOKER_METALLIC = 0.4, 0.35   # cuero negro con algo de brillo; el dije (color plateado por vertice) refleja un poco del entorno
 
 
@@ -97,7 +103,7 @@ def main(argv):
 
     # 2) pesos sobre la malla ya cortada
     V, T, inv, nw, P, Tw, z0, H = arrays(me)
-    W, bones, _grp, _names = tw.skin_weights(P, Tw)
+    W, bones, grp, names = tw.skin_weights(P, Tw)
     S = TARGET_H / H
 
     # malla a su tamano final (pies en z = 0) y normales suaves sobre la malla soldada (sin esto sale facetado y con costuras de UV)
@@ -138,8 +144,10 @@ def main(argv):
     obj.parent = arm
     obj.modifiers.new("Armature", "ARMATURE").object = arm
 
+    labels, corner2, fixed = classify_clothes(bpy, obj, P, Tw, grp, names)      # con las UV originales: la cabeza cambia las suyas despues
     if args.face:
         integrate_head(bpy, arm, obj, args, P, Tw, W, [S, S, TARGET_H])
+    split_clothes(bpy, bmesh, arm, obj, P, Tw, W, inv, labels, grp, names, [S, S, TARGET_H], corner2, fixed)
 
     # animaciones propias de esta clienta (trellis_anim): se miden sobre su malla y aqui solo se pasan a acciones de Blender
     bake_animations(bpy, arm, ta.bake(P, W))
@@ -217,6 +225,114 @@ def principled_material(bpy, name, image=None, roughness=BODY_ROUGHNESS, metalli
         tex.image = image
         mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     return mat
+
+
+def body_atlas(me):
+    """La imagen de la textura del cuerpo (la de TRELLIS) y sus pixeles RGB."""
+    img = next(n.image for n in me.materials[0].node_tree.nodes if n.type == "TEX_IMAGE")
+    return img, image_pixels(img)
+
+
+def loop_uvs(me):
+    """UV por esquina de cada triangulo (m, 3, 2), en el orden de los triangulos de la malla."""
+    uvl = me.uv_layers.active.data
+    return np.array([[tuple(uvl[l].uv) for l in lt.loops] for lt in me.loop_triangles], float)
+
+
+def classify_clothes(bpy, obj, P, Tw, grp, names):
+    me = obj.data
+    assert len(me.loop_triangles) == len(Tw)
+    _img, atlas = body_atlas(me)
+    corner = loop_uvs(me)
+    labels = tc.classify(P, Tw, corner, atlas, grp, names)
+    print("ropa:", {n: int((labels == i).sum()) for i, n in enumerate(tc.CLASSES)}, "triangulos")
+    corner2, fixed = tc.repair_dark(P, Tw, corner, atlas, labels, grp, names)
+    print("manchas oscuras del atlas corregidas:", int(fixed.sum()), "triangulos")
+    return labels, corner2, fixed
+
+
+def set_smooth_normals(me):
+    """Normales suaves sobre la malla soldada (sin costuras de UV) para una pieza ya terminada, en su tamano final."""
+    n = len(me.vertices)
+    V = np.empty(n * 3)
+    me.vertices.foreach_get("co", V)
+    V = V.reshape(-1, 3)
+    me.calc_loop_triangles()
+    T = np.array([tuple(t.vertices) for t in me.loop_triangles], int)
+    inv, Tw = tw.weld(V, T)
+    Wv = np.zeros((inv.max() + 1, 3))
+    Wv[inv] = V
+    vn = tf.vertex_normals(Wv, Tw)
+    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    me.normals_split_custom_set_from_vertices([tuple(v) for v in vn[inv]])
+    me.update()
+
+
+def split_clothes(bpy, bmesh, arm, obj, P, Tw, W, inv, labels, grp, names, scale, corner2, fixed):
+    """Saca la blusa, el pantalon y los tenis como objetos propios (mismo esqueleto) con grosor, y deja en `obj` el cuerpo
+    (piel, cara, cabello) con el cuerpo base que queda debajo de la ropa. P, Tw, W: malla soldada, normalizada, con sus pesos."""
+    sc = np.array(scale)
+    me = obj.data
+    img, atlas = body_atlas(me)
+    corner = loop_uvs(me)
+    nb = len(me.polygons)
+    assert nb == len(labels)
+    uvl = me.uv_layers.active.data
+    for i in np.where(fixed)[0]:                          # las manchas del atlas toman la UV corregida (tela vecina o tono de piel)
+        for l, uv in zip(me.polygons[i].loop_indices, corner2[i]):
+            uvl[l].uv = tuple(uv)
+    for cls in (tc.TOP, tc.PANTS, tc.SHOES):
+        name = CLOTH_MATERIAL[cls]
+        Q = tc.shell_positions(P, Tw, labels == cls, tc.THICKNESS[cls]) * sc
+        piece = obj.copy()
+        piece.data = me.copy()
+        piece.name = piece.data.name = name
+        bpy.context.scene.collection.objects.link(piece)
+        bm = bmesh.new()
+        bm.from_mesh(piece.data)
+        src = bm.verts.layers.int.new("src")
+        for v in bm.verts:
+            v[src] = v.index
+        bm.faces.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[f for i, f in enumerate(bm.faces) if labels[i] != cls], context="FACES")
+        for v in bm.verts:
+            v.co = Q[inv[v[src]]]
+        bm.to_mesh(piece.data)
+        bm.free()
+        piece.data.materials.clear()
+        piece.data.materials.append(principled_material(bpy, name, img, CLOTH_ROUGHNESS[cls]))
+        set_smooth_normals(piece.data)
+        print("prenda", name, len(piece.data.polygons), "triangulos")
+
+    # el cuerpo: se quitan las prendas y se agrega el cuerpo base (superficie hundida, de color piel) que las rellena por debajo
+    inner = tc.inner_body(P, Tw, W, labels)
+    u, v = tc.skin_uv(corner, atlas, labels, grp, names, Tw, P)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[f for i, f in enumerate(bm.faces) if labels[i] != tc.BODY], context="FACES")
+    deform = bm.verts.layers.deform.verify()
+    uv_layer = bm.loops.layers.uv.active
+    groups = [obj.vertex_groups[tj.PREFIX + b].index for b in tj.BONES]
+    new_verts = []
+    for p, w in zip(inner["P"] * sc, inner["W"]):
+        bv = bm.verts.new(tuple(p))
+        for gi, wi in zip(groups, w):
+            if wi > 1e-4:
+                bv[deform][gi] = float(wi)
+        new_verts.append(bv)
+    bm.verts.ensure_lookup_table()
+    for t in inner["T"]:
+        f = bm.faces.new([new_verts[i] for i in t])
+        f.material_index = 0
+        f.smooth = True
+        for loop in f.loops:
+            loop[uv_layer].uv = (u, v)
+    bm.to_mesh(me)
+    bm.free()
+    obj.name = me.name = "body"
+    set_smooth_normals(me)
+    print("cuerpo:", len(me.polygons), "triangulos (con", len(inner["T"]), "del cuerpo base bajo la ropa)")
 
 
 def integrate_head(bpy, arm, obj, args, P, Tw, W, scale):
