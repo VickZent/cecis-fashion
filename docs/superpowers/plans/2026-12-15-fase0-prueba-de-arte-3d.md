@@ -218,3 +218,21 @@ Vick mostró como meta un modelo de Tripo (cara suave pintada, labios con volume
 - [ ] **Step 2: Implementar** `normal_map.js` y el relieve/sombreado pintados; ver las pruebas del visor en verde; `choker` y objetivos de rasgos en el build; `budget.py` ≤ 12000 triángulos (si no cabe, bajar los segmentos de la falda antes que quitar cara o cabello).
 - [ ] **Step 3: Todo en verde**, regenerar el tablero, compararlo con las capturas de Tripo de Vick, mandárselo y publicar el visor de nuevo.
 - [ ] **Step 4: Commit** por rutas y `task-done` con el comando completo.
+
+### Task 12: Ruta B, clienta generada con IA y rigeada (añadida el 2026-12-16 por el pedido de Vick: "yo quiero que tú hagas el modelo 3D de la imagen que comparto... de cuerpo completo", y su veredicto de que la ruta A no lo convencía)
+
+Vick dio su propia imagen de la clienta (turbante rosa, gargantilla con dije). El cuerpo completo se generó con Gemini (Vick inició sesión), TRELLIS (Hugging Face, cuenta gratis de Vick) lo convirtió en una malla con textura de 2048 px y aquí se rigea con el mismo esqueleto de Mixamo que la ruta A. La cara se rehace aparte con un primer plano nítido porque la textura única deja la cara en unos 100 px. Tripo no exporta en el plan gratis y yo no opero pagos.
+
+**Files:**
+- Create: `tools/salon3d/blender/trellis_joints.py` (`BONES`, `PREFIX`), `trellis_weights.py` (`weld`, `normalize`, `skin_weights`, `arm_body_bridges`), `trellis_face.py` (`MESH_LANDMARKS`, `fit_affine`, `apply_affine`, `crop_landmarks`, `prepare_photo`, `vertex_normals`, `overlay_alpha`, `overlay_triangles`), `rig_trellis.py` (entrada de Blender), `face_prepare.py` (PIL, recorta y ajusta el tono); `tools/salon3d/assets/c1_trellis.glb` y su fuente `assets/source/clienta1_trellis_source.glb`; `assets/source/clienta1_face_closeup.jpg`, `clienta1_face_landmarks.json`, `clienta1_face_ready.jpg` y `.landmarks.json`
+- Modify: `tools/salon3d/blender/build_character.py` (`build_animations` acepta `arm_k` y `sit_drop` en `ctx`, con los valores de la ruta A por omisión), `viewer/src/main.js` y `viewer/index.html` (`?model=trellis`, chips "Modelo A/B"), `build.mjs`, `qa_viewer.py`
+- Test: `tools/salon3d/test_trellis_rig.py`, `test_trellis_face.py`, `qa_viewer.py`
+
+**Interfaces:**
+- Consumes: `build_character.build_animations(bpy, ctx)` con `ctx["armature"]`, `ctx["arm_k"]`, `ctx["sit_drop"]`; presupuesto de `budget.py`.
+- Produces: `trellis_weights.skin_weights(P: ndarray n x 3, Tw: ndarray m x 3) -> (W: n x 22, bones, grp, names)`; `trellis_face.overlay_alpha(P, vn) -> ndarray n` (0 a 1) y `overlay_triangles(P, Tw, vn) -> máscara m`; `window.__salon3d.model` (`"c1"` o `"trellis"`); `python blender/rig_trellis.py -- --src ... --out ... [--face ... --face-landmarks ...]`.
+
+- [x] **Step 1: Pruebas primero (rojas).** `test_trellis_rig.py` (esqueleto Mixamo de 22 huesos y simétrico, pesos que suman 1 con 4 huesos como máximo, las manos siguen a los brazos aunque toquen la cadera, cada lado usa solo sus huesos, brazos y piernas no comparten vértices, el corte de triángulos solo une brazo y cuerpo bajo la manga; el `.glb` exportado tiene capa de cara con `alphaMode` BLEND, un solo esqueleto y materiales mates) y `test_trellis_face.py` (afín por puntos de referencia, triángulos de la capa solo de frente en cabeza y cuello, transparencia 1 en cara, collar y dije y 0 hacia la cabellera y la camiseta, recorte y tono de la foto). `qa_viewer.py`: `?model=trellis` abre, apoya los pies, camina y se sienta sin errores; los chips A/B cambian de modelo.
+- [x] **Step 2: Implementar** el esqueleto y los pesos (distancia sobre la malla soldada desde semillas por miembro y mezcla por altura en las articulaciones), el corte de 54 triángulos mano-cadera, normales suaves, material mate (TRELLIS no trae `metallicFactor` y glTF lo toma como 1), textura a 1024 con JPEG 85 y Draco, la capa de cara (proyección de frente con afín por ojos, boca y barbilla, 0.5 mm sobre la piel, transparencia por vértice en `COLOR_0` y `alphaMode` marcado a mano) y los chips A/B del visor.
+- [x] **Step 3: Todo en verde**, `budget.py` dentro del presupuesto (11,017 triángulos, 338,172 bytes, 22 huesos, 2 materiales), publicar el visor de nuevo y mandar a Vick el antes y después de la cara.
+- [x] **Step 4: Commit** por rutas y `task-done` con el comando completo.

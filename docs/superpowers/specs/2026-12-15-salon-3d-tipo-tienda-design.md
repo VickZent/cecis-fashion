@@ -112,7 +112,7 @@ Como en TCG: reponen estantes, hacen servicios y cobran, según el puesto que el
 Cada fase termina en algo que Vick puede jugar en su celular, y se aprueba antes de pasar a la siguiente.
 
 - Fase 0, prueba de arte (mi decisión): una clienta modelada por capas con esqueleto, caminar, sentarse y reposo, dentro de un salón de prueba, comparada con su retrato pintado. Define el proceso de arte, las licencias y el costo real en el celular de Vick. Termina con su visto bueno al look.
-  Estado (2026-12-15): construida y verificada en pruebas; falta la medicion en el celular de Vick y su veredicto sobre el look (ver 8 y 11).
+  Estado (2026-12-16): terminada. Vick aprobó el look con la clienta generada con IA (ruta B de la tarea 12, ver 8 y 11). Falta la medición de cuadros por segundo en su celular.
 - Fase 1, salón y flujo de clientas: local 1 en 3D, nombrar el salón, abrir y cerrar, sala de espera, sillas, mostrador y caja, recorrido completo con los minijuegos existentes, lavar cabello nuevo, probador con vestido 3D y calificación.
 - Fase 2, celular, mercancía y estantes: el celular, compra de mercancía, estantes para vender, clientas que compran productos, muebles, decoración y ropa.
 - Fase 3, consumibles: los servicios gastan el inventario y se pueden acabar a mitad de servicio.
@@ -151,6 +151,8 @@ Lo que se ve, a ojo, en el tablero de comparación con el retrato pintado (hones
 - Los zapatos son bultos oscuros; sentada, la falda se amontona y las manos flotan.
 - Proporciones, caminar y sentarse sí se ven bien.
 
+- Ruta B, clienta generada con IA (tarea 12, 2026-12-16, **aprobada por Vick**): a partir de su imagen se generó el cuerpo completo (Gemini), se convirtió en malla con textura (TRELLIS, MIT) y se rigeó con un esqueleto de Mixamo reducido a 22 huesos y pesos propios; caminar, sentarse y reposo son las mismas claves de la ruta A. La cara y el collar con su dije salen de un primer plano nítido proyectado de frente sobre la cabeza (un objeto aparte, `face_overlay`, unos 570 triángulos, con transparencia en los bordes). Medido en pruebas: `c1_trellis.glb` pesa 338,172 bytes, 11,017 triángulos, 22 huesos, 2 materiales y 3 animaciones, dentro del presupuesto. Hecha con TRELLIS sin `metallicFactor`, la clienta salía gris: se fijó mate. Límites honestos: cada clienta es un solo look (no hay piel, cabello ni blusa intercambiables), las manos tienen poco detalle, las piernas son cortas (sentada, los pies flotan unos 4 a 5 cm) y 17 clientas distintas son unos 187 mil triángulos y 34 llamadas de dibujo por cuerpo y cara. El proceso para una clienta nueva: imagen de cuerpo completo (Gemini) → TRELLIS → `blender/rig_trellis.py` → primer plano de la cara → `blender/face_prepare.py` → rig con `--face`.
+
 Medición pendiente en el celular de Vick (la hace él con el enlace del visor, junto con la versión mejorada de cara y cabello): FPS, llamadas de dibujo y triángulos con 1, 6 y 17 clientas, calidad alta y baja, vertical y horizontal.
 
 ## 9. Riesgos
@@ -158,7 +160,8 @@ Medición pendiente en el celular de Vick (la hace él con el enlace del visor, 
 - Que el 3D se vea distinto del retrato pintado. **Confirmado en parte:** hoy queda claramente por debajo del retrato (ver 8). Depende del veredicto de Vick; opciones si no pasa: más pintura en la textura de la cara, cabello y ropa modelados aparte, o cambiar de enfoque antes de la fase 1.
 - Rendimiento con modelos reales en celulares de gama media. Falta la medición en el celular de Vick (ver 8); el riesgo principal son los 10,711 triángulos por clienta en multitudes.
 - Arte: cuerpos, ropa y muebles son mucho trabajo. **Resuelto para el cuerpo:** Blender corre sin interfaz y los datos de MPFB2 (CC0) bastan, sin usar su código (ruta B). Sigue abierto el mismo trabajo para ropa, muebles y mercancía.
-- Variedad: hoy solo hay tres diseños de clienta (c1 a c3). Un salón con mucha gente necesita más; crearlas requiere que Vick lo pida.
+- Variedad: hoy solo hay tres diseños de clienta pintada (c1 a c3) y una generada con IA. Un salón con mucha gente necesita más; con la ruta B cada clienta nueva son dos imágenes de Gemini (cuerpo completo y primer plano), una pasada por TRELLIS en Hugging Face (cuenta gratis de Vick, con cola y límites de GPU) y el rig; crearlas requiere que Vick lo pida y que inicie sesión él mismo en cada servicio.
+- Calidad de lo generado: TRELLIS entrega manos, piernas y textura de baja resolución; hay que revisar cada clienta (manos, proporciones, costuras) y la cara depende de que el primer plano coincida con la malla.
 - Licencias de modelos, animaciones y herramientas de IA. **Verificadas para lo usado en la fase 0** (`tools/salon3d/LICENSES.md`); Mixamo y las herramientas de IA se revisan de nuevo antes de usarlos.
 - Peso de la descarga del salón 3D. Medido: unos 0.9 MB de motor más 229 KB por clienta distinta (ver 8); se carga solo al entrar al salón.
 - Que sea demasiado grande: por eso las fases.
@@ -175,4 +178,4 @@ Medición pendiente en el celular de Vick (la hace él con el enlace del visor, 
 1. Los controles en tu celular: respondida, se sintieron bien.
 2. Permiso para crear clientas nuevas (la fase 1 con tres sería muy repetitiva).
 3. Aceptar que la fase 0 va antes de construir el salón completo: aprobado por Vick el 2026-12-15, junto con este documento.
-4. Veredicto sobre el look del 3D de la fase 0: **no todavía** (2026-12-15). Vick pidió mejorar antes la cara y el cabello (más pintura en la textura, cabello modelado aparte) y ver el resultado; las mediciones en su celular se piden junto con la versión mejorada, para no medir dos veces.
+4. Veredicto sobre el look del 3D de la fase 0: primero **no todavía** (2026-12-15): Vick pidió mejorar cara y cabello y luego algo como Tripo (la ruta A pintada no lo convenció). **Aprobado el 2026-12-16** con la clienta generada con IA de la tarea 12 (ruta B): "sí me convence". Las mediciones en su celular de cuadros por segundo con 1, 6 y 17 clientas, calidad alta y baja, vertical y horizontal, siguen pendientes y se piden con el visor actualizado (chip "Modelo: B hecha con IA").
