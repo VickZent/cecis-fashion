@@ -20,13 +20,13 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import build_character as bc  # noqa: E402
+import trellis_anim as ta  # noqa: E402
 import trellis_face as tf  # noqa: E402
+import trellis_fk as fk  # noqa: E402
 import trellis_joints as tj  # noqa: E402
 import trellis_weights as tw  # noqa: E402
 
-TARGET_H = 1.666          # mismo alto que la ruta A, para que la silla y la camara sirvan igual
-SIT_HIPS_Z = 0.50         # altura de la cadera sentada (m): piernas cortas, asi los pies quedan casi en el piso y la cadera sobre el asiento
+TARGET_H = ta.TARGET_H    # mismo alto que la ruta A, para que la silla y la camara sirvan igual
 TEXTURE = 1024
 BODY_ROUGHNESS = 0.85
 FACE_OFFSET = 0.0005      # la capa de cara flota medio milimetro sobre la piel para no pelear con ella en el z-buffer
@@ -137,11 +137,8 @@ def main(argv):
     if args.face:
         add_face_overlay(bpy, arm, args, P, Tw, W, [S, S, TARGET_H], vn)
 
-    # animaciones: las de la ruta A, con los brazos del modelo (casi pegados al cuerpo) y la cadera mas baja al sentarse
-    hips_z = tj.BONES["Hips"][0][2] * TARGET_H
-    x_in, x_out = tj.BONES["LeftArm"][0][0], tj.BONES["LeftHand"][0][0]
-    arm_deg = math.degrees(math.atan2(x_out - x_in, tj.BONES["LeftArm"][0][2] - tj.BONES["LeftHand"][0][2]))
-    bc.build_animations(bpy, {"armature": arm, "arm_k": arm_deg / 31.0, "sit_drop": hips_z - SIT_HIPS_Z})
+    # animaciones propias de esta clienta (trellis_anim): se miden sobre su malla y aqui solo se pasan a acciones de Blender
+    bake_animations(bpy, arm, ta.bake(P, W))
 
     for img in bpy.data.images:
         if img.size[0] > TEXTURE:
@@ -163,6 +160,39 @@ def main(argv):
     print("OK", out, os.path.getsize(out))
     if args.preview:
         preview(bpy, arm, args.preview)
+
+
+def bake_animations(bpy, arm, clips):
+    """Pasa los clips de trellis_anim (una pose por cuadro) a acciones de Blender, una pista de NLA por clip."""
+    from mathutils import Matrix, Vector
+    bpy.context.scene.render.fps = ta.FPS                   # sin esto el exportador usa 24 fps y los clips salen 25% mas lentos
+    arm.animation_data_create()
+    bones = {b.name.replace(tj.PREFIX, ""): arm.pose.bones[b.name] for b in arm.data.bones}
+    rest3 = {n: b.bone.matrix_local.to_3x3() for n, b in bones.items()}
+    for b in bones.values():
+        b.rotation_mode = "QUATERNION"
+    for name, poses in clips.items():
+        act = bpy.data.actions.new(name)
+        arm.animation_data.action = act
+        prev = {}
+        for f, pose in enumerate(poses):
+            for bn, b in bones.items():
+                m = rest3[bn]
+                q = (m.inverted() @ Matrix(fk.rotation(pose["rot"].get(bn, {})).tolist()) @ m).to_quaternion()
+                if bn in prev and q.dot(prev[bn]) < 0:       # el mismo giro como -q: se queda del lado de la clave anterior para no girar por el camino largo
+                    q.negate()
+                prev[bn] = q
+                b.rotation_quaternion = q
+                b.keyframe_insert("rotation_quaternion", frame=f)
+            bones["Hips"].location = rest3["Hips"].inverted() @ Vector(pose["move"]["Hips"])
+            bones["Hips"].keyframe_insert("location", frame=f)
+        arm.animation_data.action = None
+        track = arm.animation_data.nla_tracks.new()
+        track.name = name
+        track.strips.new(name, 0, act)
+    for b in bones.values():                                 # el esqueleto se exporta en su pose de reposo
+        b.rotation_quaternion = (1, 0, 0, 0)
+        b.location = (0, 0, 0)
 
 
 def mark_blend(path, material_name):
