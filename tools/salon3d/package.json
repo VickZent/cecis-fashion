@@ -1,0 +1,16 @@
+{
+  "name": "salon3d-fase0",
+  "private": true,
+  "type": "module",
+  "description": "Visor de prueba del salon 3D (fase 0). Herramienta de desarrollo: no se publica con el juego.",
+  "scripts": {
+    "test": "node --test viewer/src/person_layers.test.mjs",
+    "build": "node viewer/build.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Ceci's Fashion: tablero de arte 3D (fase 0)</title>
+<meta name="claude:search" content="Visor de prueba en 3D de una clienta de salón de belleza, vista de frente. Arrastra para girar la cámara, cambia la animación (reposo, caminar, sentarse), la piel, el cabello, el peinado y la blusa, y suma hasta 17 clones para medir el rendimiento. Muestra los fotogramas por segundo, las llamadas de dibujo y los triángulos. Es un tablero de arte técnico, parecido a un visor de modelos 3D.">
+<style>
+:root{--ink:#3a2230;--berry:#c4467c;--card:rgba(255,255,255,.9);--line:rgba(58,34,48,.18)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#f3dfe4;color:var(--ink);font:14px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#msg{display:none;position:fixed;inset:0;z-index:9;padding:32px;background:#fff;font-size:18px;line-height:1.4}
+#hud{position:fixed;left:8px;top:8px;margin:0;padding:6px 8px;border-radius:8px;background:var(--card);font:11px/1.4 ui-monospace,Menlo,monospace;white-space:pre;pointer-events:none}
+body[data-model="trellis"] .person-only{display:none}
+#panel{position:fixed;z-index:3;background:var(--card);padding:10px;display:grid;gap:8px 12px;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media (orientation:portrait){#panel{left:0;right:0;bottom:0;max-height:46vh;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding-bottom:max(10px,env(safe-area-inset-bottom))}}
+@media (orientation:landscape){#panel{top:0;right:0;bottom:0;width:min(290px,42vw);grid-template-columns:1fr;border-left:1px solid var(--line)}}
+.row{display:flex;flex-direction:column;gap:4px;min-width:0}
+.row.wide{grid-column:1/-1}
+.lab{font-size:12px;font-weight:600}
+select,button{font:inherit;color:inherit}
+select{min-height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 8px;width:100%}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:40px;min-width:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--berry);border-color:var(--berry);color:#fff}
+.swatches{display:flex;gap:6px;flex-wrap:wrap}
+.swatches button{width:36px;height:36px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer}
+.swatches button[aria-pressed=true]{box-shadow:0 0 0 3px var(--berry)}
+:focus-visible{outline:3px solid var(--berry);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Clienta en 3D: arrastra para girar la cámara"></canvas>
+<div id="msg" role="alert"></div>
+<pre id="hud" aria-live="off"></pre>
+<div id="panel" role="group" aria-label="Controles de la prueba">
+  <div class="row wide"><span class="lab">Modelo</span>
+    <div class="chips" id="models">
+      <button type="button" data-model="c1" aria-pressed="true">A: pintada</button>
+      <button type="button" data-model="trellis" aria-pressed="false">B: hecha con IA</button>
+    </div></div>
+  <div class="row wide"><span class="lab">Animación</span>
+    <div class="chips" id="clips">
+      <button type="button" data-clip="idle" aria-pressed="true">Reposo</button>
+      <button type="button" data-clip="walk" aria-pressed="false">Caminar</button>
+      <button type="button" data-clip="sit" aria-pressed="false">Sentarse</button>
+    </div></div>
+  <div class="row person-only"><label class="lab" for="skin">Piel</label><select id="skin"></select></div>
+  <div class="row person-only"><label class="lab" for="hairc">Color de cabello</label><select id="hairc"></select></div>
+  <div class="row person-only"><label class="lab" for="style">Peinado</label><select id="style"></select></div>
+  <div class="row person-only"><label class="lab" for="top">Blusa</label><select id="top"></select></div>
+  <div class="row wide person-only"><span class="lab">Color de blusa</span><div class="swatches" id="swatches"></div></div>
+  <div class="row"><span class="lab">Clones</span>
+    <div class="chips" id="clones">
+      <button type="button" data-n="1" aria-pressed="true">1</button>
+      <button type="button" data-n="6" aria-pressed="false">6</button>
+      <button type="button" data-n="17" aria-pressed="false">17</button>
+    </div></div>
+  <div class="row"><span class="lab">Calidad</span>
+    <div class="chips" id="quality">
+      <button type="button" data-q="high" aria-pressed="true">Alta</button>
+      <button type="button" data-q="low" aria-pressed="false">Baja</button>
+    </div></div>
+  <div class="row"><span class="lab">Vista</span>
+    <div class="chips" id="views">
+      <button type="button" data-view="body" aria-pressed="true">Cuerpo</button>
+      <button type="button" data-view="face" aria-pressed="false">Cara</button>
+    </div></div>
+</div>
+<script src="art.js"></script>
+<script src="data.js"></script>
+<script src="cast.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
