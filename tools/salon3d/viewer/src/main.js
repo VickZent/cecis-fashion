@@ -23,6 +23,11 @@ const TOP_LAYERS = ["top_tirantes", "top_cuello"];
 // Ruta B: la clienta generada con IA (TRELLIS), rigeada con el mismo esqueleto. Se abre con ?model=trellis; sin capas ni pintura propia.
 const MODEL = new URLSearchParams(location.search).get("model") === "trellis" ? "trellis" : "c1";
 const GLB = MODEL === "trellis" ? "c1_trellis" : "c1";
+document.body.dataset.model = MODEL;          // el CSS esconde los controles de persona que la ruta B no usa
+for (const b of document.querySelectorAll("#models button")) {
+  b.setAttribute("aria-pressed", String(b.dataset.model === MODEL));
+  b.addEventListener("click", () => { if (b.dataset.model !== MODEL) location.search = b.dataset.model === "trellis" ? "?model=trellis" : ""; });
+}
 
 /* ---------- contrato publico para las pruebas ---------- */
 const api = (window.__salon3d = {

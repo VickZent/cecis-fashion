@@ -13,6 +13,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 canvas:active{cursor:grabbing}
 #msg{display:none;position:fixed;inset:0;z-index:9;padding:32px;background:#fff;font-size:18px;line-height:1.4}
 #hud{position:fixed;left:8px;top:8px;margin:0;padding:6px 8px;border-radius:8px;background:var(--card);font:11px/1.4 ui-monospace,Menlo,monospace;white-space:pre;pointer-events:none}
+body[data-model="trellis"] .person-only{display:none}
 #panel{position:fixed;z-index:3;background:var(--card);padding:10px;display:grid;gap:8px 12px;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 @media (orientation:portrait){#panel{left:0;right:0;bottom:0;max-height:46vh;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding-bottom:max(10px,env(safe-area-inset-bottom))}}
 @media (orientation:landscape){#panel{top:0;right:0;bottom:0;width:min(290px,42vw);grid-template-columns:1fr;border-left:1px solid var(--line)}}
@@ -36,17 +37,22 @@ select{min-height:40px;border:1px solid var(--line);border-radius:10px;backgroun
 <div id="msg" role="alert"></div>
 <pre id="hud" aria-live="off"></pre>
 <div id="panel" role="group" aria-label="Controles de la prueba">
+  <div class="row wide"><span class="lab">Modelo</span>
+    <div class="chips" id="models">
+      <button type="button" data-model="c1" aria-pressed="true">A: pintada</button>
+      <button type="button" data-model="trellis" aria-pressed="false">B: hecha con IA</button>
+    </div></div>
   <div class="row wide"><span class="lab">Animación</span>
     <div class="chips" id="clips">
       <button type="button" data-clip="idle" aria-pressed="true">Reposo</button>
       <button type="button" data-clip="walk" aria-pressed="false">Caminar</button>
       <button type="button" data-clip="sit" aria-pressed="false">Sentarse</button>
     </div></div>
-  <div class="row"><label class="lab" for="skin">Piel</label><select id="skin"></select></div>
-  <div class="row"><label class="lab" for="hairc">Color de cabello</label><select id="hairc"></select></div>
-  <div class="row"><label class="lab" for="style">Peinado</label><select id="style"></select></div>
-  <div class="row"><label class="lab" for="top">Blusa</label><select id="top"></select></div>
-  <div class="row wide"><span class="lab">Color de blusa</span><div class="swatches" id="swatches"></div></div>
+  <div class="row person-only"><label class="lab" for="skin">Piel</label><select id="skin"></select></div>
+  <div class="row person-only"><label class="lab" for="hairc">Color de cabello</label><select id="hairc"></select></div>
+  <div class="row person-only"><label class="lab" for="style">Peinado</label><select id="style"></select></div>
+  <div class="row person-only"><label class="lab" for="top">Blusa</label><select id="top"></select></div>
+  <div class="row wide person-only"><span class="lab">Color de blusa</span><div class="swatches" id="swatches"></div></div>
   <div class="row"><span class="lab">Clones</span>
     <div class="chips" id="clones">
       <button type="button" data-n="1" aria-pressed="true">1</button>

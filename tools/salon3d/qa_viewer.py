@@ -420,3 +420,16 @@ def test_trellis_model_loads_stands_on_the_floor_and_animates(chrome):
         assert 0 <= box["x0"] < box["x1"] <= 1 and 0 <= box["y0"] < box["y1"] <= 1, box
         page.wait_for_timeout(300)
         assert errors == []
+
+
+def test_model_chips_switch_between_the_painted_and_the_ai_clienta(chrome):
+    # Desde el celular no se puede escribir ?model=trellis: la comparacion A/B tiene que estar en el panel.
+    with open_viewer(chrome) as (page, errors):
+        pressed = lambda m: page.get_attribute(f'#models button[data-model="{m}"]', "aria-pressed")
+        assert (pressed("c1"), pressed("trellis")) == ("true", "false")
+        assert page.is_visible("#skin")                                  # la ruta A tiene sus controles de persona
+        page.click('#models button[data-model="trellis"]')
+        page.wait_for_function("window.__salon3d && window.__salon3d.ready === true && window.__salon3d.model === 'trellis'", timeout=30000)
+        assert (pressed("c1"), pressed("trellis")) == ("false", "true")
+        assert not page.is_visible("#skin")                              # la clienta de IA es de un solo look: sin piel, cabello ni blusa
+        assert errors == []

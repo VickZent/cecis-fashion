@@ -126,3 +126,33 @@ def test_cut_only_removes_triangles_that_join_an_arm_to_the_body_below_the_sleev
     arm = np.isin(grp, [names.index("armL"), names.index("armR")])[Tw]
     assert (arm[cut].any(1) & ~arm[cut].all(1)).all()
     assert P[Tw[cut], 2].max() < 0.58 and P[Tw[cut], 2].min() > 0.39
+
+
+def read_glb_json(path):
+    data = Path(path).read_bytes()
+    jl, _ = struct.unpack_from("<II", data, 12)
+    return json.loads(data[20:20 + jl])
+
+
+def test_exported_clienta_has_a_sharp_face_layer_sharing_the_skeleton():
+    gltf = read_glb_json(Path(__file__).parent / "assets" / "c1_trellis.glb")
+    names = {n.get("name") for n in gltf["nodes"]}
+    assert "face_overlay" in names, names                                  # la capa de cara es otro objeto
+    assert len(gltf["skins"]) == 1, "la cara y el cuerpo comparten el mismo esqueleto"
+    mat = {m["name"]: m for m in gltf["materials"]}
+    face = next(m for n, m in mat.items() if "face" in n)
+    assert face.get("alphaMode") == "BLEND"                                # el borde se funde con la textura de abajo
+    face_mesh = next(m for m in gltf["meshes"] if m.get("name") == "face_overlay" or "face" in m.get("name", ""))
+    prim = face_mesh["primitives"][0]
+    attrs = prim.get("extensions", {}).get("KHR_draco_mesh_compression", {}).get("attributes", prim["attributes"])
+    assert {"POSITION", "TEXCOORD_0", "COLOR_0", "JOINTS_0", "WEIGHTS_0"} <= set(attrs), attrs
+    assert len(gltf["images"]) == 2                                        # la textura del cuerpo y la de la cara
+
+
+def test_clienta_materials_are_matte_not_metallic():
+    # El .glb de TRELLIS no dice "metallicFactor", y por omision glTF lo toma como 1: la ropa y la piel salian grises y sin color.
+    gltf = read_glb_json(Path(__file__).parent / "assets" / "c1_trellis.glb")
+    for m in gltf["materials"]:
+        pbr = m["pbrMetallicRoughness"]
+        assert pbr.get("metallicFactor", 1.0) == 0, m["name"]
+        assert pbr.get("roughnessFactor", 1.0) >= 0.8, m["name"]
