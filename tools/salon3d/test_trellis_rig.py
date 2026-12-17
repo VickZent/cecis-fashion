@@ -134,19 +134,21 @@ def read_glb_json(path):
     return json.loads(data[20:20 + jl])
 
 
-def test_exported_clienta_has_a_sharp_face_layer_sharing_the_skeleton():
+def test_exported_clienta_has_a_baked_head_and_a_3d_choker_sharing_the_skeleton():
     gltf = read_glb_json(Path(__file__).parent / "assets" / "c1_trellis.glb")
-    names = {n.get("name") for n in gltf["nodes"]}
-    assert "face_overlay" in names, names                                  # la capa de cara es otro objeto
-    assert len(gltf["skins"]) == 1, "la cara y el cuerpo comparten el mismo esqueleto"
+    nodes = {n.get("name"): n for n in gltf["nodes"]}
+    assert "choker" in nodes and "face_overlay" not in nodes               # el collar es otro objeto; ya no hay una capa de cara pegada encima
+    assert len(gltf["skins"]) == 1, "la cabeza, el cuerpo y el collar comparten el mismo esqueleto"
     mat = {m["name"]: m for m in gltf["materials"]}
-    face = next(m for n, m in mat.items() if "face" in n)
-    assert face.get("alphaMode") == "BLEND"                                # el borde se funde con la textura de abajo
-    face_mesh = next(m for m in gltf["meshes"] if m.get("name") == "face_overlay" or "face" in m.get("name", ""))
-    prim = face_mesh["primitives"][0]
+    assert {"head", "choker"} <= set(mat), mat
+    assert all(m.get("alphaMode", "OPAQUE") == "OPAQUE" for m in gltf["materials"])   # nada transparente: la cara es la misma superficie de la malla
+    body = next(m for m in gltf["meshes"] if m.get("name") != "choker")
+    assert len(body["primitives"]) == 2, "el cuerpo y la cabeza son la misma malla con dos materiales"
+    choker = next(m for m in gltf["meshes"] if m.get("name") == "choker")
+    prim = choker["primitives"][0]
     attrs = prim.get("extensions", {}).get("KHR_draco_mesh_compression", {}).get("attributes", prim["attributes"])
-    assert {"POSITION", "TEXCOORD_0", "COLOR_0", "JOINTS_0", "WEIGHTS_0"} <= set(attrs), attrs
-    assert len(gltf["images"]) == 2                                        # la textura del cuerpo y la de la cara
+    assert {"POSITION", "COLOR_0", "JOINTS_0", "WEIGHTS_0"} <= set(attrs), attrs   # el color del cuero y del dije sale del vertice
+    assert len(gltf["images"]) == 2                                        # la textura del cuerpo y la de la cabeza
 
 
 def test_clienta_materials_are_matte_not_metallic():
@@ -154,5 +156,8 @@ def test_clienta_materials_are_matte_not_metallic():
     gltf = read_glb_json(Path(__file__).parent / "assets" / "c1_trellis.glb")
     for m in gltf["materials"]:
         pbr = m["pbrMetallicRoughness"]
+        if m["name"] == "choker":                                          # cuero negro con brillo y un dije plateado: es lo unico que refleja
+            assert 0 < pbr.get("metallicFactor", 1.0) <= 0.5 and 0.3 <= pbr.get("roughnessFactor", 1.0) <= 0.6
+            continue
         assert pbr.get("metallicFactor", 1.0) == 0, m["name"]
         assert pbr.get("roughnessFactor", 1.0) >= 0.8, m["name"]

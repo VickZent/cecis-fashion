@@ -4,8 +4,10 @@ sit (las mismas de la ruta A) y exporta un .glb ligero.
 Uso (desde tools/salon3d):
   python blender/rig_trellis.py -- --src assets/source/clienta1_trellis_source.glb --out assets/c1_trellis.glb [--preview prefijo]
 
-Con --face y --face-landmarks pega encima de la cara, el cuello y el collar un primer plano nitido (trellis_face): es otro
-objeto, con el mismo esqueleto, que se funde con la textura de abajo por la transparencia de sus vertices.
+Con --face y --face-landmarks la cara, el cuello y el pecho de arriba llevan una textura propia (trellis_head): el primer plano nitido
+de la foto se mezcla punto por punto con la textura del cuerpo y se hornea en una imagen, sin capas encima. Con --choker-z (altura del
+collar en el modelo normalizado) se limpia el collar pintado de la foto y se ponen el collar de cuero y el dije como piezas 3D que
+siguen el cuello (un objeto aparte, con el mismo esqueleto).
 
 Pasos: corta los triangulos que unen la mano con la cadera, calcula los pesos (trellis_weights), arma el esqueleto
 (trellis_joints), pone normales suaves (el .glb de TRELLIS no trae normales), baja la textura a 1024 y exporta con Draco.
@@ -23,13 +25,14 @@ sys.path.insert(0, HERE)
 import trellis_anim as ta  # noqa: E402
 import trellis_face as tf  # noqa: E402
 import trellis_fk as fk  # noqa: E402
+import trellis_head as th  # noqa: E402
 import trellis_joints as tj  # noqa: E402
 import trellis_weights as tw  # noqa: E402
 
 TARGET_H = ta.TARGET_H    # mismo alto que la ruta A, para que la silla y la camara sirvan igual
 TEXTURE = 1024
 BODY_ROUGHNESS = 0.85
-FACE_OFFSET = 0.0005      # la capa de cara flota medio milimetro sobre la piel para no pelear con ella en el z-buffer
+CHOKER_ROUGHNESS, CHOKER_METALLIC = 0.4, 0.35   # cuero negro con algo de brillo; el dije (color plateado por vertice) refleja un poco del entorno
 
 
 def arrays(me):
@@ -52,6 +55,7 @@ def main(argv):
     ap.add_argument("--out", required=True)
     ap.add_argument("--face", help="JPEG del primer plano de la cara (se proyecta de frente sobre la cabeza)")
     ap.add_argument("--face-landmarks", help="JSON con los puntos del primer plano en la foto (u, v de 0 a 1, v hacia arriba): " + ", ".join(tf.MESH_LANDMARKS))
+    ap.add_argument("--choker-z", type=float, help="altura (modelo normalizado, 0 = suelo, 1 = coronilla) del collar de la foto: se limpia de la foto y se hace en 3D, con su dije")
     ap.add_argument("--preview", help="prefijo de las capturas de las poses (idle, walk, sit)")
     args = ap.parse_args(argv)
 
@@ -135,7 +139,7 @@ def main(argv):
     obj.modifiers.new("Armature", "ARMATURE").object = arm
 
     if args.face:
-        add_face_overlay(bpy, arm, args, P, Tw, W, [S, S, TARGET_H], vn)
+        integrate_head(bpy, arm, obj, args, P, Tw, W, [S, S, TARGET_H])
 
     # animaciones propias de esta clienta (trellis_anim): se miden sobre su malla y aqui solo se pasan a acciones de Blender
     bake_animations(bpy, arm, ta.bake(P, W))
@@ -155,8 +159,6 @@ def main(argv):
         export_image_format="JPEG", export_jpeg_quality=85,
         export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True,
     )
-    if args.face:
-        mark_blend(out, "face_overlay")
     print("OK", out, os.path.getsize(out))
     if args.preview:
         preview(bpy, arm, args.preview)
@@ -195,70 +197,98 @@ def bake_animations(bpy, arm, clips):
         b.location = (0, 0, 0)
 
 
-def mark_blend(path, material_name):
-    """El exportador de Blender solo pone alphaMode BLEND si la transparencia viene de un nodo; aqui viene de COLOR_0: se marca a mano."""
-    import struct
-    data = open(path, "rb").read()
-    jl, jt = struct.unpack_from("<II", data, 12)
-    assert jt == 0x4E4F534A
-    gltf = json.loads(data[20:20 + jl])
-    for m in gltf["materials"]:
-        if m["name"] == material_name:
-            m["alphaMode"] = "BLEND"
-    blob = json.dumps(gltf, separators=(",", ":")).encode()
-    blob += b" " * (-len(blob) % 4)
-    rest = data[20 + jl:]
-    out = data[:8] + struct.pack("<I", 12 + 8 + len(blob) + len(rest)) + struct.pack("<II", len(blob), jt) + blob + rest
-    open(path, "wb").write(out)
+def image_pixels(img):
+    """Pixeles RGB uint8 de una imagen de Blender, con la fila 0 arriba."""
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    return np.rint(px.reshape(h, w, 4)[::-1, :, :3] * 255).astype(np.uint8)
 
 
-def add_face_overlay(bpy, arm, args, P, Tw, W, scale, vn_m):
-    """Objeto `face_overlay`: los triangulos de la cara con el primer plano proyectado de frente y transparencia en los bordes."""
+def principled_material(bpy, name, image=None, roughness=BODY_ROUGHNESS, metallic=0.0):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)      # blanco: el color de cada pieza sale del vertice (el collar y el dije)
+    if image is not None:
+        tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+        tex.image = image
+        mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    return mat
+
+
+def integrate_head(bpy, arm, obj, args, P, Tw, W, scale):
+    """La cara sale de una textura horneada (trellis_head) puesta en los mismos triangulos del cuerpo, y el collar con su dije son otro objeto.
+
+    P, Tw, W: malla soldada y normalizada con sus pesos (no cambian). Los triangulos de la cara cambian de material y de UV (proyeccion de frente)."""
+    me = obj.data
     with open(args.face_landmarks, encoding="utf-8") as f:
         img_pts = json.load(f)
     A = tf.fit_affine([tf.MESH_LANDMARKS[k] for k in tf.MESH_LANDMARKS], [img_pts[k] for k in tf.MESH_LANDMARKS])
     vn = tf.vertex_normals(P, Tw)
     sel = tf.overlay_triangles(P, Tw, vn)
-    used = np.unique(Tw[sel])
-    remap = -np.ones(len(P), int)
-    remap[used] = np.arange(len(used))
-    faces = remap[Tw[sel]]
-    pos = P[used] * np.array(scale) + vn_m[used] * FACE_OFFSET
-    uv = tf.apply_affine(A, P[used][:, [0, 2]])
-    alpha = tf.overlay_alpha(P, vn)[used]
-    print("capa de cara:", len(faces), "triangulos,", len(used), "vertices; foto cubre u", uv[alpha > 0.05, 0].min().round(3), uv[alpha > 0.05, 0].max().round(3), "v", uv[alpha > 0.05, 1].min().round(3), uv[alpha > 0.05, 1].max().round(3))
+    ltris = me.loop_triangles
+    assert len(ltris) == len(Tw)
+    uvl = me.uv_layers.active.data
+    corner = np.array([[tuple(uvl[l].uv) for l in lt.loops] for lt in ltris], float)
+    body_img = next(n.image for n in me.materials[0].node_tree.nodes if n.type == "TEX_IMAGE")
+    atlas = image_pixels(body_img)
 
-    me = bpy.data.meshes.new("face_overlay")
-    me.from_pydata(pos.tolist(), [], faces.tolist())
+    photo_img = bpy.data.images.load(os.path.abspath(args.face))
+    photo = image_pixels(photo_img)
+    if args.choker_z is not None:
+        photo = th.remove_choker(photo)
+    tex = th.bake_head_texture(P, vn, Tw, sel, corner, atlas, photo, A)
+    h, w = tex.shape[:2]
+    head_img = bpy.data.images.new("head", w, h, alpha=False)
+    head_img.colorspace_settings.name = "sRGB"
+    head_img.pixels.foreach_set(np.concatenate([tex[::-1] / 255.0, np.ones((h, w, 1))], -1).astype(np.float32).ravel())
+    head_img.update()
+    head_img.pack()
+    me.materials.append(principled_material(bpy, "head", head_img))
+    slot = len(me.materials) - 1
+    uv = tf.apply_affine(A, P[:, [0, 2]])
+    for i in np.flatnonzero(sel):
+        lt = ltris[i]
+        me.polygons[lt.polygon_index].material_index = slot
+        for k in range(3):
+            uvl[lt.loops[k]].uv = tuple(uv[Tw[i, k]])
     me.update()
-    layer = me.uv_layers.new(name="UVMap")
-    for li, loop in enumerate(me.loops):
-        layer.data[li].uv = tuple(uv[loop.vertex_index])
-    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
-    me.normals_split_custom_set_from_vertices([tuple(v) for v in vn_m[used]])
-    col = me.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
-    col.data.foreach_set("color", np.c_[np.ones((len(used), 3)), alpha].ravel())
+    print("cabeza horneada:", int(sel.sum()), "triangulos con textura propia de", w, "x", h)
 
-    obj = bpy.data.objects.new("face_overlay", me)
+    if args.choker_z is not None:
+        add_choker(bpy, arm, P, Tw, W, scale, args.choker_z)
+
+
+def add_choker(bpy, arm, P, Tw, W, scale, z):
+    """Collar de cuero y dije de media luna como un objeto aparte (un solo material: el color sale del vertice), con los pesos del cuello."""
+    cx, cy, r = th.fit_neck_circle(P, Tw, z)
+    parts = [th.choker_band(cx, cy, r, z), th.pendant(P, Tw, cx, cy, r, z)]
+    V = np.vstack([p[0] for p in parts])
+    base = np.cumsum([0] + [len(p[0]) for p in parts])
+    T = np.vstack([p[1] + o for p, o in zip(parts, base)])
+    N = np.vstack([p[2] for p in parts])
+    C = np.vstack([p[3] for p in parts])
+    print("collar: circulo del cuello c=(%.4f, %.4f) r=%.4f, %d triangulos" % (cx, cy, r, len(T)))
+    me = bpy.data.meshes.new("choker")
+    me.from_pydata((V * np.array(scale)).tolist(), [], T.tolist())
+    me.update()
+    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    me.normals_split_custom_set_from_vertices([tuple(n) for n in N])
+    col = me.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
+    col.data.foreach_set("color", np.c_[C, np.ones(len(C))].ravel())
+    obj = bpy.data.objects.new("choker", me)
     bpy.context.scene.collection.objects.link(obj)
+    Wc = th.nearest_weights(V, P, W)
     for j, bone in enumerate(tj.BONES):
         vg = obj.vertex_groups.new(name=tj.PREFIX + bone)
-        for k in np.where(W[used][:, j] > 0)[0]:
-            vg.add([int(k)], float(W[used][k, j]), "REPLACE")
+        for k in np.where(Wc[:, j] > 1e-4)[0]:
+            vg.add([int(k)], float(Wc[k, j]), "REPLACE")
     obj.parent = arm
     obj.modifiers.new("Armature", "ARMATURE").object = arm
-
-    mat = bpy.data.materials.new("face_overlay")
-    mat.use_nodes = True
-    nt = mat.node_tree
-    bsdf = nt.nodes["Principled BSDF"]
-    bsdf.inputs["Roughness"].default_value = BODY_ROUGHNESS     # igual que el cuerpo
-    tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(os.path.abspath(args.face))
-    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    mat.surface_render_method = "BLENDED"        # el borde se funde: la transparencia sale de COLOR_0 (se exporta el color activo)
-    mat.use_backface_culling = True
-    me.materials.append(mat)
+    me.materials.append(principled_material(bpy, "choker", None, CHOKER_ROUGHNESS, CHOKER_METALLIC))
 
 
 def preview(bpy, arm, prefix):

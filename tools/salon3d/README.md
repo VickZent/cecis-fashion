@@ -117,8 +117,8 @@ la cara pintada contra las caras 3D de cerca. Es la base para el visto bueno del
 
 ## Ruta B: clienta generada con IA (tarea 12, aprobada por Vick el 2026-12-16)
 
-`assets/c1_trellis.glb`: 11017 triangulos, 338172 bytes, 22 huesos `mixamorig:*`, 2 materiales (`body` y `face_overlay`) y las mismas
-tres animaciones (`idle`, `walk`, `sit`). En el visor se ve con `?model=trellis` o con el chip "B: hecha con IA"; `build.mjs`
+`assets/c1_trellis.glb`: 10846 triangulos, 328832 bytes, 22 huesos `mixamorig:*`, 3 materiales (`Material_0` del cuerpo, `head` de la
+cara y el cuello, `choker` del collar con su dije) y tres animaciones propias (`idle`, `walk`, `sit`, de `blender/trellis_anim.py`). En el visor se ve con `?model=trellis` o con el chip "B: hecha con IA"; `build.mjs`
 tambien la copia como `c1_trellis.glb.txt` (base64) para hospedajes que no sirven `.glb`.
 
 ### Como se hizo (clienta 1)
@@ -134,16 +134,23 @@ tambien la copia como `c1_trellis.glb.txt` (base64) para hospedajes que no sirve
 
        /home/claude/work/blender/venv/bin/python blender/rig_trellis.py -- --src assets/source/clienta1_trellis_source.glb \
          --out assets/c1_trellis.glb --face assets/source/clienta1_face_ready.jpg \
-         --face-landmarks assets/source/clienta1_face_ready.landmarks.json [--preview /tmp/pose]
+         --face-landmarks assets/source/clienta1_face_ready.landmarks.json --choker-z 0.845 [--preview /tmp/pose]
 
-   `--preview` guarda capturas de reposo, caminar y sentarse (de frente y de lado) para revisarlas a ojo.
+   `--preview` guarda capturas de reposo, caminar y sentarse (de frente y de lado) para revisarlas a ojo. `--choker-z` es la altura
+   del collar de la foto (modelo normalizado): la limpia de la foto (`trellis_head.remove_choker`) y arma el collar de cuero y el dije
+   de media luna en 3D alrededor del cuello medido en la malla; sin esa opcion la clienta no lleva collar.
+
+   La cara no es una capa encima: `trellis_head.bake_head_texture` mezcla, texel por texel, la foto nitida con el color que la
+   textura del cuerpo tiene en ese mismo punto de la piel (con el alfa de `trellis_face.overlay_alpha`) y la hornea en `head`
+   (512 x 1024). Esos triangulos cambian de material y de UV pero siguen siendo la misma malla; ya no hay borde ni llamada de dibujo
+   extra por una capa transparente (el collar es un objeto aparte, una llamada mas por clienta).
 
 Dependencias: `scipy` en el entorno de Blender (`uv pip install --python /home/claude/work/blender/venv/bin/python scipy`; `bpy` ya trae
 numpy) y numpy, scipy y Pillow en el `python3` del sistema para las pruebas y `face_prepare.py`.
 
 ### Lo que esta medido a mano para la clienta 1 (se vuelve a medir en cada clienta nueva)
 
-`rig_trellis.py` no es una tuberia automatica: el esqueleto, los pesos y la capa de la cara usan numeros medidos a mano en la malla de
+`rig_trellis.py` no es una tuberia automatica: el esqueleto, los pesos y la cara usan numeros medidos a mano en la malla de
 esa clienta (en el modelo normalizado: alto = 1, z = fraccion del alto, el frente mira a -y). Una clienta nueva con otra figura o
 postura necesita medirlos otra vez, con vistas ortograficas de frente y de lado y con `--preview`:
 
@@ -152,11 +159,15 @@ postura necesita medirlos otra vez, con vistas ortograficas de frente y de lado 
   la cadera, la zona del torso) y las alturas de las articulaciones donde se reparte el peso; tambien la zona de los triangulos que
   se cortan entre la mano y la cadera (`arm_body_bridges`).
 - `blender/trellis_face.py`: `MESH_LANDMARKS` (donde caen en la malla los ojos, la boca y la barbilla), `FACE_OVAL` y `NECK_BAND`
-  (el ovalo de la cara y la banda del cuello con el collar, con bordes suaves).
-- `rig_trellis.py`: `SIT_HIPS_Z` (altura de la cadera sentada) y `TARGET_H` (alto final, 1.666 m como la ruta A).
+  (el ovalo de la cara y la banda del cuello, con bordes suaves: de ahi sale el alfa de la mezcla).
+- `blender/trellis_head.py`: la zona de la foto donde estan el collar y el dije (`remove_choker`, en fracciones de la foto) y las medidas
+  del collar y del dije (alto de la correa, grosor, ancho y forma de la media luna). El circulo del cuello se mide solo en la malla.
+- `blender/trellis_anim.py`: los angulos de reposo, caminar y sentada (probados contra la malla: brazos sin atravesar el cuerpo,
+  pies en el piso), `SIT_HIPS_Z` (altura de la cadera sentada) y `TARGET_H` (alto final, 1.666 m como la ruta A).
 
-Las pruebas de `test_trellis_rig.py` y `test_trellis_face.py` fijan esos numeros de la clienta 1; una clienta nueva lleva sus propias
-pruebas. La clienta 1 pesa 338 KB y tiene 11 mil triangulos (de las demas se espera algo parecido, sin medir), y la capa de la cara agrega una llamada de dibujo por clienta.
+Las pruebas de `test_trellis_rig.py`, `test_trellis_face.py`, `test_trellis_head.py` y `test_trellis_anim.py` fijan esos numeros de la clienta 1; una clienta
+nueva lleva sus propias pruebas. La clienta 1 pesa 329 KB y tiene 10.8 mil triangulos (de las demas se espera algo parecido, sin medir); el collar
+agrega una llamada de dibujo por clienta.
 
 ### Limites conocidos
 

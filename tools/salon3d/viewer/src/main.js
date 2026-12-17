@@ -202,10 +202,8 @@ async function main() {
     mats[k].needsUpdate = true;
   }
   if (MODEL === "trellis") {
-    // Brillo suave de estudio y, en la capa de la cara (si el modelo la trae), sin escribir en el z-buffer ni pelear con la piel de abajo.
+    // Brillo suave de estudio en todos los materiales de la clienta de IA (cuerpo, cabeza y collar con su dije).
     for (const m of Object.values(mats)) { m.envMap = envTex; m.envMapIntensity = 0.12; m.needsUpdate = true; }
-    const overlay = mats.face_overlay;
-    if (overlay) Object.assign(overlay, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
   }
   mats.face.map = faceTex;
   mats.face.color.set(0xffffff);
