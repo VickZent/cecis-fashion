@@ -625,6 +625,10 @@ def build_animations(bpy, ctx):
     bpy.context.scene.render.fps = FPS                      # sin esto el exportador usa 24 fps y los clips salen 25% mas lentos
     arm.animation_data_create()
     bones = {b.name.replace(PREFIX, ""): arm.pose.bones[b.name] for b in arm.data.bones}
+    # Ajustes para otros cuerpos (ruta B): arm_k escala los giros de los brazos hacia el cuerpo (1.0 = brazos abiertos ~31 grados,
+    # como el esqueleto de la ruta A) y sit_drop es cuanto baja la cadera al sentarse (metros).
+    arm_k = ctx.get("arm_k", 1.0)
+    sit_drop = ctx.get("sit_drop", 0.38)
     rest3 = {n: b.bone.matrix_local.to_3x3() for n, b in bones.items()}
     for b in bones.values():
         b.rotation_mode = "QUATERNION"
@@ -675,7 +679,7 @@ def build_animations(bpy, ctx):
 
         def arms(side, sign, f):
             turn(side + "Shoulder", {"y": sign * 2 * breath}, f)
-            turn(side + "Arm", {"y": sign * (31 + 1.0 * breath), "x": 4.0}, f)
+            turn(side + "Arm", {"y": sign * (31 + 1.0 * breath) * arm_k, "x": 4.0}, f)
             turn(side + "ForeArm", {"x": -14.0 - 1.5 * breath}, f)
         side_pair(arms, f)
 
@@ -694,14 +698,14 @@ def build_animations(bpy, ctx):
             turn(side + "UpLeg", {"x": -fwd, "y": sign * 2}, f)
             turn(side + "Leg", {"x": knee}, f)
             turn(side + "Foot", {"x": 0.5 * fwd - 0.3 * knee}, f)
-            turn(side + "Arm", {"y": sign * 28, "x": 20 * math.sin(ph)}, f)     # el brazo va contrario a su pierna
+            turn(side + "Arm", {"y": sign * 28 * arm_k, "x": 20 * math.sin(ph)}, f)     # el brazo va contrario a su pierna
             turn(side + "ForeArm", {"x": -18 - 10 * (1 + math.sin(ph + math.pi)) / 2}, f)
         side_pair(legs, f)
 
     def sit(f):
         t = 2 * math.pi * f / ANIM_FRAMES["sit"]
         breath = math.sin(t)
-        move("Hips", -0.38, 0.0, f)                         # la cadera baja a la altura del asiento
+        move("Hips", -sit_drop, 0.0, f)                         # la cadera baja a la altura del asiento
         turn("Hips", {"x": 0.0}, f)
         turn("Spine", {"x": 0.0}, f)
         turn("Spine1", {"x": -1.0 * breath}, f)
@@ -712,7 +716,7 @@ def build_animations(bpy, ctx):
             turn(side + "UpLeg", {"x": -85.0, "y": sign * 4}, f)      # muslo casi horizontal hacia adelante
             turn(side + "Leg", {"x": 85.0}, f)                        # pantorrilla vertical
             turn(side + "Foot", {"x": 0.0}, f)
-            turn(side + "Arm", {"y": sign * 40, "x": -15.0}, f)
+            turn(side + "Arm", {"y": sign * 40 * arm_k, "x": -15.0}, f)
             turn(side + "ForeArm", {"x": -40.0 - 1.0 * breath}, f)    # manos descansando sobre los muslos
         side_pair(limbs, f)
 

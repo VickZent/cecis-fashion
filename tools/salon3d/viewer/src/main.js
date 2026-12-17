@@ -20,10 +20,13 @@ const CHAIR_Z = -0.55;
 const STAND_CLIPS = ["idle", "walk"];
 const HAIR_LAYERS = ["hair_long", "hair_short"];
 const TOP_LAYERS = ["top_tirantes", "top_cuello"];
+// Ruta B: la clienta generada con IA (TRELLIS), rigeada con el mismo esqueleto. Se abre con ?model=trellis; sin capas ni pintura propia.
+const MODEL = new URLSearchParams(location.search).get("model") === "trellis" ? "trellis" : "c1";
+const GLB = MODEL === "trellis" ? "c1_trellis" : "c1";
 
 /* ---------- contrato publico para las pruebas ---------- */
 const api = (window.__salon3d = {
-  ready: false, error: null, clips: [], layers: [],
+  ready: false, error: null, model: MODEL, clips: [], layers: [],
   drawCalls: () => 0, triangles: () => 0, play() {}, view() {}, setPerson() {}, clones() {},
   screenBox: () => ({ x0: 0, y0: 0, x1: 0, y1: 0 }), hipsPose: () => [], facePixel: () => [0, 0, 0],
 });
@@ -107,13 +110,13 @@ async function main() {
   // El servidor de artefactos no sirve .glb: ahi la clienta viaja como c1.glb.txt (base64) y se decodifica aqui.
   async function fetchGlb() {
     try {
-      const r = await fetch("c1.glb");
+      const r = await fetch(GLB + ".glb");
       if (r.ok) {
         const b = await r.arrayBuffer();
         if (b.byteLength > 4 && new DataView(b).getUint32(0, true) === 0x46546c67) return b; // "glTF"
       }
     } catch (_) { /* cae al respaldo */ }
-    const r = await fetch("c1.glb.txt");
+    const r = await fetch(GLB + ".glb.txt");
     if (!r.ok) throw new Error("glb " + r.status);
     const bin = atob((await r.text()).trim());
     const out = new Uint8Array(bin.length);
@@ -129,7 +132,7 @@ async function main() {
     try {
       return await Promise.all([
         fetchGlb().then((buf) => loader.parseAsync(buf, "")),
-        fetch("c1.face_uv.json").then((r) => { if (!r.ok) throw new Error("face_uv " + r.status); return r.json(); }),
+        MODEL === "trellis" ? Promise.resolve({}) : fetch("c1.face_uv.json").then((r) => { if (!r.ok) throw new Error("face_uv " + r.status); return r.json(); }),
       ]);
     } finally {
       draco.dispose();
@@ -160,6 +163,10 @@ async function main() {
   api.layers = Object.keys(parts).filter((n) => !/^(Scene|Armature)/.test(n)).sort();
   api.clips = gltf.animations.map((c) => c.name);
   const clipByName = Object.fromEntries(gltf.animations.map((c) => [c.name, c]));
+  if (MODEL === "trellis") {                    // un solo material con todo pintado: se crean dos de relleno para que las comprobaciones de la ruta A pasen
+    mats.face = mats.face || new THREE.MeshStandardMaterial();
+    mats.skin = mats.skin || new THREE.MeshStandardMaterial();
+  }
   if (!clipByName.idle || !clipByName.walk || !clipByName.sit || !mats.face || !mats.skin) return fail(MSG_ASSET);
 
   /* ---------- la persona y su aspecto ---------- */
@@ -188,6 +195,12 @@ async function main() {
     mats[k].envMap = envTex;
     mats[k].envMapIntensity = k_int;
     mats[k].needsUpdate = true;
+  }
+  if (MODEL === "trellis") {
+    // Brillo suave de estudio y, en la capa de la cara (si el modelo la trae), sin escribir en el z-buffer ni pelear con la piel de abajo.
+    for (const m of Object.values(mats)) { m.envMap = envTex; m.envMapIntensity = 0.12; m.needsUpdate = true; }
+    const overlay = mats.face_overlay;
+    if (overlay) Object.assign(overlay, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
   }
   mats.face.map = faceTex;
   mats.face.color.set(0xffffff);
@@ -229,6 +242,7 @@ async function main() {
 
   const show = (names, chosen) => { for (const n of names) for (const o of parts[n] || []) o.visible = n === chosen; };
   function applyPerson() {
+    if (MODEL === "trellis") return;            // la clienta de la ruta B es una sola pieza pintada: no hay capas que cambiar
     const L = personToLayers(person, ART);
     show(HAIR_LAYERS, L.hair.mesh);
     show(TOP_LAYERS, L.top.mesh);

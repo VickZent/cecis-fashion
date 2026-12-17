@@ -49,7 +49,7 @@ def chrome():
 
 
 @contextlib.contextmanager
-def open_viewer(chrome, vw=390, vh=844, init_script=None, block=None, wait_ready=True, setup=None):
+def open_viewer(chrome, vw=390, vh=844, init_script=None, block=None, wait_ready=True, setup=None, query=""):
     """Entrega (page, errors). `errors` junta errores no capturados y de consola (menos fallos de carga de red)."""
     assert os.path.isdir(DIST), "falta tools/salon3d/dist: corre `node build.mjs` primero"
     ctx = chrome.new_context(viewport={"width": vw, "height": vh}, device_scale_factor=1)
@@ -64,7 +64,7 @@ def open_viewer(chrome, vw=390, vh=844, init_script=None, block=None, wait_ready
     if setup:
         setup(page)
     try:
-        page.goto("http://127.0.0.1:%d/index.html" % _port())
+        page.goto("http://127.0.0.1:%d/index.html%s" % (_port(), query))
         if wait_ready:
             page.wait_for_function("window.__salon3d && window.__salon3d.ready === true", timeout=30000)
         yield page, errors
@@ -399,4 +399,24 @@ def test_neck_has_a_choker(chrome):
         rays = [[[n[0], n[1] + f * (h[1] - n[1]), 0.8], [0, 0, -1]] for f in (0.2, 0.7)]
         hits = page.evaluate("window.__salon3d.castMany(%s)" % json.dumps(rays))
         assert [x and x["mat"] for x in hits] == ["shoes", "skin"], hits
+        assert errors == []
+
+
+def test_trellis_model_loads_stands_on_the_floor_and_animates(chrome):
+    # Ruta B: la clienta generada con IA (TRELLIS), rigeada con el mismo esqueleto, se abre con ?model=trellis.
+    with open_viewer(chrome, query="?model=trellis") as (page, errors):
+        assert page.evaluate("window.__salon3d.model") == "trellis"
+        assert {"idle", "walk", "sit"} <= set(page.evaluate("window.__salon3d.clips"))
+        page.evaluate("window.__salon3d.seek('idle', 0)")
+        foot, head = page.evaluate("window.__salon3d.bonePos('LeftFoot')"), page.evaluate("window.__salon3d.bonePos('Head')")
+        assert 0.05 < foot[1] < 0.25, foot          # el tobillo queda a ras del piso (el alto total es 1.666 m)
+        assert 1.3 < head[1] < 1.6, head
+        page.evaluate("window.__salon3d.seek('walk', 0.1)")
+        a = page.evaluate("window.__salon3d.hipsPose()")
+        page.evaluate("window.__salon3d.seek('walk', 0.35)")
+        b = page.evaluate("window.__salon3d.hipsPose()")
+        assert max(abs(x - y) for x, y in zip(a, b)) > 1e-3, (a, b)
+        box = page.evaluate("window.__salon3d.screenBox()")
+        assert 0 <= box["x0"] < box["x1"] <= 1 and 0 <= box["y0"] < box["y1"] <= 1, box
+        page.wait_for_timeout(300)
         assert errors == []
